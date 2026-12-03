@@ -1,0 +1,61 @@
+import {test,expect} from '@playwright/test';
+async function nativeFixture(page){
+  await page.addInitScript(()=>{
+    let index=0;
+    window.seruli={
+      load:async()=>({sites:[],settings:JSON.parse(localStorage.getItem('seruli-settings')||'null')}),
+      saveSettings:async settings=>{localStorage.setItem('seruli-settings',JSON.stringify(settings));return settings;},
+      ports:async()=>[{path:'COM3'}],onEvent:cb=>{window.emitSession=cb;},connect:async()=>({id:'session-'+(++index)}),write:async()=>{},resize:async()=>{},disconnect:async id=>window.emitSession({id,type:'closed'}),saveLog:async data=>{window.savedLog=data;return true;}
+    };
+  });
+}
+async function serial(page){await page.getByRole('button',{name:/Serial console/}).click();await page.getByRole('button',{name:'Connect',exact:true}).click();}
+const terminalRows=page=>page.locator('.terminal-panel:not([hidden]) .xterm-rows');
+test('compact defaults, 12 previews, cancellation and persisted appearance across reload',async({page})=>{
+  const errors=[];page.on('pageerror',e=>errors.push(e.message));await nativeFixture(page);await page.goto('/');await serial(page);
+  await expect(terminalRows(page)).toHaveCSS('font-size','12px');
+  await page.getByRole('button',{name:'Terminal appearance',exact:true}).click();
+  await expect(page.getByLabel('Terminal font size')).toHaveValue('12');
+  await expect(page.getByRole('radio')).toHaveCount(12);
+  for(const theme of ['Paper Light','Hacker Green','Ocean','Seruli Dark']){
+    await page.getByRole('radio',{name:new RegExp(theme)}).check();
+    await expect(page.locator('#appearance-preview-terminal .xterm')).toBeVisible();
+  }
+  await page.getByRole('radio',{name:/Paper Light/}).check();await page.getByLabel('Terminal font size').fill('16');
+  await page.getByRole('button',{name:'Cancel',exact:true}).click();
+  await expect(terminalRows(page)).toHaveCSS('font-size','12px');
+  await expect(page.locator('html')).toHaveAttribute('data-theme','seruli-dark');
+  await page.getByRole('button',{name:'Appearance',exact:true}).click();
+  await page.getByRole('radio',{name:/Paper Light/}).check();await page.getByLabel('Terminal font size').fill('11');await page.getByLabel('Line spacing').selectOption('1.1');
+  await page.getByRole('button',{name:'Save appearance'}).click();
+  await expect(terminalRows(page)).toHaveCSS('font-size','11px');await expect(page.locator('html')).toHaveAttribute('data-theme','paper');
+  await page.reload();await serial(page);await expect(terminalRows(page)).toHaveCSS('font-size','11px');await expect(page.locator('html')).toHaveAttribute('data-theme','paper');
+  expect(errors).toEqual([]);
+});
+test('network highlights survive split chunks and line rewrites; readable export is independent of highlighting',async({page})=>{
+  const errors=[];page.on('pageerror',e=>errors.push(e.message));await nativeFixture(page);await page.goto('/');await serial(page);
+  const send=async data=>page.evaluate(data=>window.emitSession({id:'session-1',type:'data',data:btoa(data)}),data);
+  await send('Gi1/0/1 10.0.');await send('0.1 up\r\nMAC 00:1A:2B:3C:4D:5E\r\nIPv6 2001:db8::1\r\n');
+  await expect(page.locator('.terminal-mount [data-network-token="ip"]')).toHaveCount(2);
+  await expect(page.locator('.terminal-mount [data-network-token="mac"]')).toHaveCount(1);
+  await expect(page.locator('.terminal-mount [data-network-token="interface"]')).toHaveCount(1);
+  const ip=page.locator('.terminal-mount [data-network-token="ip"]').first();
+  await expect(ip).toHaveAttribute('title','10.0.0.1');
+  await send('192.168.1.1');await expect(page.locator('.terminal-mount [data-network-token="ip"]')).toHaveCount(3);
+  await send('\r\x1b[2Kno address\r\n');await expect(page.locator('.terminal-mount [data-network-token="ip"]')).toHaveCount(2);
+  await page.getByRole('button',{name:'Save session log'}).click();
+  expect(await page.evaluate(()=>window.savedLog)).toBe('Gi1/0/1 10.0.0.1 up\nMAC 00:1A:2B:3C:4D:5E\nIPv6 2001:db8::1\nno address\n');
+  await page.getByRole('button',{name:'Terminal appearance'}).click();await page.getByLabel('Highlight network details').uncheck();await page.getByRole('button',{name:'Save appearance'}).click();
+  await expect(page.locator('.terminal-mount [data-network-token]')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+test('settings update multiple live sessions and reset defaults without reconnecting',async({page})=>{
+  await nativeFixture(page);await page.goto('/');await serial(page);
+  await page.getByRole('button',{name:'Workspace',exact:true}).click();await serial(page);
+  await page.getByRole('button',{name:'Terminal appearance'}).click();await page.getByLabel('Terminal font size').fill('18');await page.getByRole('radio',{name:/Ocean Dark/}).check();await page.getByRole('button',{name:'Save appearance'}).click();
+  await expect(page.locator('.terminal-panel')).toHaveCount(2);
+  for(const rows of await page.locator('.terminal-mount .xterm-rows').all())await expect(rows).toHaveCSS('font-size','18px');
+  await page.getByRole('button',{name:'Terminal appearance'}).click();await page.getByRole('button',{name:'Reset defaults'}).click();await page.getByRole('button',{name:'Save appearance'}).click();
+  for(const rows of await page.locator('.terminal-mount .xterm-rows').all())await expect(rows).toHaveCSS('font-size','12px');
+  expect(await page.locator('.terminal-status.connected').count()).toBe(2);
+});

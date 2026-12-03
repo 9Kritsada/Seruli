@@ -1,0 +1,236 @@
+const { app, BrowserWindow, ipcMain, dialog, Menu, shell, safeStorage, clipboard } = require('electron');
+const path = require('node:path');
+const fs = require('node:fs/promises');
+const crypto = require('node:crypto');
+const { SerialPort } = require('serialport');
+const { Client } = require('ssh2');
+const { validateSites, serialOptions, validateSettings, validateSnippets } = require('./model.cjs');
+const { Archive } = require('./archive.cjs');
+const { CommandRunner, promptAtEnd } = require('./command-runner.cjs');
+const { StringDecoder } = require('node:string_decoder');
+const {CredentialVault}=require('./vault.cjs');
+const {validateSerialProfile,selectSerialPort}=require('./serial-profiles.cjs');
+const {LinkCapture}=require('./link-capture.cjs');
+const {PcapReader}=require('./link-discovery.cjs');
+const {TopologyStore}=require('./topology-store.cjs');
+const {windowChrome,titleOverlay}=require('./window-chrome.cjs');
+const {SitesFile}=require('./sites-file.cjs');
+const {restoreLegacyData}=require('./legacy-data.cjs');
+let sitesFile;const filePlans=new Map();
+const terminalText=import('../shared/terminal-text.mjs');
+const topologyModel=import('../shared/topology.mjs'),topologyDrawing=import('../shared/topology-svg.mjs');
+const pendingTopologies=new Map();
+let topology;
+const discovery=new LinkCapture({onUpdate:snapshot=>{if(win&&!win.isDestroyed())win.webContents.send('discovery:event',snapshot);}});
+let win, store, archive, vault;
+const recipes=new Map(),reconnecting=new Set(),closingSessions=new Map(),attempts=new Map();
+let connectingCount=0;
+const sessions = new Map();
+const selectedKeys = new Set();
+if (!app.requestSingleInstanceLock()) app.quit();
+app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
+const dataPath = () => path.join(app.getPath('userData'), 'workspace.json');
+async function persist(next) {
+  const target = dataPath();
+  await fs.writeFile(target + '.tmp', JSON.stringify(next, null, 2), { mode: 0o600 });
+  await fs.rename(target + '.tmp', target); store = next;
+}
+let saving = Promise.resolve();
+function saveStore(update) { const result = saving.then(() => persist(update(store))); saving = result.catch(() => {}); return result; }
+function emit(event) { if (win && !win.isDestroyed()) win.webContents.send('session:event', event); }
+const pendingLogs=new Set();
+function contextFor(config){
+  const site=store.sites.find(s=>s.id===config.siteId),saved=site?.hosts.find(h=>h.id===config.hostId);
+  const host=saved&&(!config.address||saved.address===String(config.address).trim())&&(!config.port||saved.port===Number(config.port))?saved:null;
+  return {siteId:site?.id||'',hostId:host?.id||'',siteName:site?.name||'Quick connections',deviceName:host?.name||String(config.deviceName||config.address||config.path||'Console').slice(0,200),address:host?.address||String(config.address||config.path||'').slice(0,253),protocol:config.type==='serial'||config.protocol==='serial'?'serial':'ssh',groupName:site?.groups?.find(g=>g.id===host?.groupId)?.name||''};
+}
+async function beginLog(id,session,config){
+  session.context=contextFor(config);session.decoder=new StringDecoder('utf8');session.tail='';session.prompt=null;
+  if(config.autoLog!==false)session.log=await archive.startLog(session.context,error=>emit({id,type:'log-error',message:error.message}));
+}
+function receiveData(id,data,expected){const s=sessions.get(id);if(!s||(expected&&s!==expected))return;s.log?.append(data);const text=s.decoder.write(data);s.tail=(s.tail+text).slice(-4096);s.prompt=promptAtEnd(s.tail);s.task?.feed(text);emit({id,type:'data',data:data.toString('base64')});}
+function writeSession(s,data){return new Promise((resolve,reject)=>{const target=s.port?.isOpen?s.port:s.stream;if(!target){reject(new Error('Session is not ready.'));return;}target.write(data,error=>error?reject(error):resolve());});}
+function close(id,reason='remote',expected) {
+  const s = sessions.get(id); if (!s) return closingSessions.get(id);if(expected&&s!==expected)return;
+  sessions.delete(id);s.task?.fail('Session disconnected before the task completed. No partial backup was saved.');if(s.log){const flush=s.log.finish().catch(error=>emit({id,type:'log-error',message:error.message}));pendingLogs.add(flush);flush.finally(()=>pendingLogs.delete(flush));s.finishing=flush;} if (s.port?.isOpen) s.port.close(); if (s.client) s.client.end();
+  if(s.finishing){closingSessions.set(id,s.finishing);s.finishing.finally(()=>{if(closingSessions.get(id)===s.finishing)closingSessions.delete(id);});}emit({id,type:'closed',reason,retryable:reason!=='manual'&&s.retryable!==false});return s.finishing;
+}
+function handler(channel, fn) { ipcMain.handle(channel, async (event, ...args) => {
+  if (!win || event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame) throw new Error('Unauthorized request.');
+  return fn(...args);
+}); }
+app.whenReady().then(async () => {
+  if (!app.hasSingleInstanceLock()) return;
+  try{await restoreLegacyData(app.getPath('userData'));}catch(error){dialog.showErrorBox('Previous workspace could not be restored',error.message+'\nYour original files are preserved. Reconnect the previous folder and restart.');app.quit();return;}
+  try { store = JSON.parse(await fs.readFile(dataPath(), 'utf8')); store.sites = validateSites(store.sites); store.knownHosts ||= {};store.snippets=validateSnippets(store.snippets||[]); }
+  catch (error) { if (error.code !== 'ENOENT') { dialog.showErrorBox('Workspace could not be loaded', `Your saved file has been preserved. ${error.message}`); app.quit(); return; } store = { sites: [], knownHosts: {} }; }
+  archive=new Archive(path.join(app.getPath('userData'),'artifacts'));
+  try{await archive.init();}catch(error){dialog.showErrorBox('Archive could not be loaded',error.message);app.quit();return;}
+  topology=new TopologyStore(path.join(app.getPath('userData'),'topology.json'));
+  try{await topology.init();}catch(error){dialog.showErrorBox('Topology could not be loaded',error.message);app.quit();return;}
+  vault=new CredentialVault(path.join(app.getPath('userData'),'credentials.json'),safeStorage);
+  try{await vault.init();store.serialProfiles=(store.serialProfiles||[]).map(validateSerialProfile);}catch(error){dialog.showErrorBox('Profiles could not be loaded',error.message);app.quit();return;}
+  // Windows uses the in-app controls; avoid the native menu strip (including Alt reveal).
+  if(process.platform==='win32'){Menu.setApplicationMenu(null);app.setAppUserModelId('com.seruli.desktop');}
+  win = new BrowserWindow({ width: 1440, height: 940, minWidth: 1000, minHeight: 700, backgroundColor: '#10121b', title: 'Seruli', icon:path.join(__dirname,'../assets/'+(process.platform==='win32'?'icon.ico':'icon.png')), ...windowChrome(process.platform,validateSettings(store.settings).theme), webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true } });
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.webContents.on('will-navigate', event => event.preventDefault());
+  if(process.platform==='win32')win.removeMenu();
+  else Menu.setApplicationMenu(Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'viewMenu' }, { role: 'windowMenu' }]));
+  const topologySite=id=>{const site=store.sites.find(s=>s.id===id);if(!site)throw Error('Select an existing Site.');return site;};
+  function pendingTopology(site,records,errors=[]){for(const [id,p] of pendingTopologies)if(Date.now()-p.created>600000)pendingTopologies.delete(id);while(pendingTopologies.size>=16)pendingTopologies.delete(pendingTopologies.keys().next().value);const token=crypto.randomUUID();pendingTopologies.set(token,{siteId:site.id,records,created:Date.now()});return {token,siteId:site.id,captures:records,errors};}
+  handler('topology:get',async id=>{await topology.flush();return topology.get(topologySite(id));});
+  handler('topology:change',(id,change)=>topology.change(topologySite(id),change));
+  handler('topology:parse',async input=>{const site=topologySite(input.siteId),host=site.hosts.find(h=>h.id===input.hostId);if(!host)throw Error('Choose a source device from this Site.');const model=await topologyModel,parsed=model.parseNeighbors(input.content,input.protocol,input.profile);return pendingTopology(site,[{hostId:host.id,address:host.address,protocol:input.protocol,profile:model.clean(input.profile),hostname:model.clean(input.hostname),neighbors:parsed.neighbors,raw:input.content,commands:'Pasted neighbor output',source:'paste',capturedAt:new Date().toISOString()}]);});
+  handler('topology:save',async token=>{const pending=pendingTopologies.get(token);if(!pending||Date.now()-pending.created>600000)throw Error('Capture preview expired. Collect or paste again.');const result=await topology.captures(topologySite(pending.siteId),pending.records);pendingTopologies.delete(token);return result;});
+  handler('topology:collect',async input=>{
+    const site=topologySite(input.siteId),host=site.hosts.find(h=>h.id===input.hostId),s=sessions.get(input.sessionId),model=await topologyModel;
+    if(!s||!host)throw Error('Choose a connected session and a device from this Site.');if(s.task||s.topologyJob)throw Error('Another command task is running.');if(!s.prompt||/\([^)]*\)/.test(s.prompt))throw Error('Wait for an EXEC prompt outside configuration mode.');
+    if(s.context.hostId&&(s.context.hostId!==host.id||s.context.siteId!==site.id||s.context.address!==host.address))throw Error('This saved SSH session belongs to a different Site or device.');
+    const profile=model.topologyProfiles.find(p=>p.id===input.profile);if(!profile||!Array.isArray(input.protocols)||!input.protocols.length||input.protocols.length>2||input.protocols.some(p=>!Object.hasOwn(profile.protocols,p)))throw Error('Choose a supported collection profile and protocol.');
+    const job={cancelled:false};s.topologyJob=job;const records=[],errors=[],hostname=model.clean(s.prompt.replace(/[#$>]$/,'').trim());emit({id:input.sessionId,type:'task-start',mode:'topology'});
+    try{await topology.visit(site,host.id,host.address);for(const protocol of [...new Set(input.protocols)]){if(job.cancelled||sessions.get(input.sessionId)!==s)throw Error('Topology collection cancelled or disconnected. Previous topology was kept.');
+      const commands=profile.paging+'\n'+profile.protocols[protocol];let task;
+      try{task=new CommandRunner({commands,prompt:s.prompt,mode:'capture',maxBytes:512*1024,write:data=>{s.prompt=null;return writeSession(s,data);},onStep:progress=>emit({id:input.sessionId,type:'task-progress',mode:'topology',...progress})});s.task=task;const result=await task.start();const parsed=model.parseNeighbors(result.content,protocol,profile.id);records.push({hostId:host.id,address:host.address,protocol,profile:profile.id,hostname,neighbors:parsed.neighbors,raw:result.content,commands,source:s.port?'serial':'ssh',capturedAt:new Date().toISOString()});}
+      catch(e){if(job.cancelled||sessions.get(input.sessionId)!==s)throw e;errors.push(protocol+': '+e.message);}finally{if(s.task===task)s.task=null;}}
+      if(!records.length)throw Error(errors.join('\n')||'No neighbor data collected.');return pendingTopology(site,records,errors);
+    }finally{s.topologyJob=null;if(sessions.get(input.sessionId)===s)emit({id:input.sessionId,type:'task-end'});}
+  });
+  handler('topology:export',async input=>{
+    const site=topologySite(input.siteId),drawing=await topologyDrawing,model=await topologyModel;await topology.flush();let bytes;
+    if(input.format==='svg'){const doc=topology.get(site),graph=model.graphForSite(site,doc,input.includeAll===true),layout=drawing.layoutGraph(graph,doc.rootId,doc.positions);bytes=Buffer.from(drawing.topologySvg(graph,layout));}
+    else if(input.format==='png'){if(typeof input.data!=='string'||input.data.length>48*1024*1024||!/^[a-z0-9+/=]+$/i.test(input.data))throw Error('Invalid PNG image.');bytes=Buffer.from(input.data,'base64');if(bytes.length<24||bytes.subarray(0,8).toString('hex')!=='89504e470d0a1a0a')throw Error('Invalid PNG image.');const w=bytes.readUInt32BE(16),h=bytes.readUInt32BE(20);if(!w||!h||w>16384||h>16384||w*h>40000000)throw Error('Diagram image is too large. Export SVG instead.');}
+    else throw Error('Choose PNG or SVG.');
+    const file=await dialog.showSaveDialog(win,{defaultPath:site.name.replace(/[^a-z0-9 _-]/gi,'_')+'-topology.'+input.format,filters:[{name:input.format.toUpperCase(),extensions:[input.format]}]});if(file.canceled)return false;await fs.writeFile(file.filePath,bytes,{mode:0o600});return true;
+  });
+  sitesFile=new SitesFile(app.getPath('userData'),async snapshot=>{
+    await saveStore(current=>({...current,sites:snapshot.sites}));
+    if(win&&!win.isDestroyed())win.webContents.send('sites:changed',snapshot);
+  });
+  try{await sitesFile.init(store.sites);}catch(error){dialog.showErrorBox('Site file could not be configured',error.message);app.quit();return;}
+  sitesFile.start();win.on('focus',()=>sitesFile.refresh().catch(()=>{}));
+  handler('inventory:info',()=>sitesFile.info());
+  handler('inventory:refresh',()=>sitesFile.refresh());
+  handler('inventory:choose',async mode=>{
+    let picked,file;if(mode==='create'){picked=await dialog.showSaveDialog(win,{title:'Create linked Site file in your Google Drive folder',defaultPath:'seruli-sites.json',filters:[{name:'Seruli Site data',extensions:['json']}]});file=picked.filePath;}
+    else if(mode==='open'){picked=await dialog.showOpenDialog(win,{title:'Open existing Seruli Site file',filters:[{name:'Seruli Site data',extensions:['json']}],properties:['openFile']});file=picked.filePaths[0];}
+    else throw Error('Choose Open or Create.');if(picked.canceled)return null;
+    const reserved=['workspace.json','credentials.json','topology.json','sites-file.json','data-location.json'].map(name=>path.join(app.getPath('userData'),name));
+    if(reserved.some(target=>path.resolve(target).toLowerCase()===path.resolve(file).toLowerCase()))throw Error('Choose a separate Site export file, outside the app internal files.');
+    const plan=await sitesFile.preview(file,mode),token=crypto.randomUUID();filePlans.clear();filePlans.set(token,{plan,created:Date.now()});return {token,path:plan.path,mode:plan.mode,sites:plan.sites?.length,devices:plan.sites?.reduce((n,site)=>n+site.hosts.length,0)};
+  });
+  handler('inventory:use',async token=>{const entry=filePlans.get(token);if(!entry||Date.now()-entry.created>600000)throw Error('File preview expired. Choose it again.');const result=await sitesFile.link(entry.plan,store.sites);filePlans.clear();return result;});
+  handler('inventory:local',()=>sitesFile.detach());
+  handler('inventory:folder',()=>{if(sitesFile.path)shell.showItemInFolder(sitesFile.path);});
+  handler('inventory:save',(sites,revision)=>sitesFile.save(sites,revision));
+  handler('store:load', () => ({ sites: store.sites, settings: validateSettings(store.settings), snippets:store.snippets||[],credentials:vault.list(),vaultAvailable:vault.available(),serialProfiles:store.serialProfiles||[],inventory:sitesFile.info() }));
+  handler('settings:save', async settings => { const clean = validateSettings(settings); await saveStore(current => ({ ...current, settings: clean })); if(process.platform==='win32')win.setTitleBarOverlay(titleOverlay(clean.theme)); return clean; });
+  handler('store:save', async (sites,revision) => (await sitesFile.save(sites,revision)).sites);
+  handler('discovery:status',()=>discovery.status());
+  handler('discovery:adapters',()=>discovery.list());
+  handler('discovery:start',input=>discovery.start(input));
+  handler('discovery:stop',()=>discovery.stop());
+  handler('discovery:setup',target=>shell.openExternal(target==='npcap'?'https://npcap.com/#download':'https://www.wireshark.org/download.html'));
+  handler('discovery:import',async()=>{const result=await dialog.showOpenDialog(win,{title:'Open Ethernet PCAP with LLDP/CDP',filters:[{name:'PCAP',extensions:['pcap','cap']}],properties:['openFile']});if(result.canceled)return null;const file=result.filePaths[0],stat=await fs.stat(file);if(stat.size>2*1024*1024)throw new Error('Maximum capture file size is 2 MiB.');const reader=new PcapReader();reader.push(await fs.readFile(file));return {neighbors:reader.finish(),source:'import',adapter:'Imported capture',packets:reader.packets,invalid:reader.invalid};});
+  handler('serial:ports', () => SerialPort.list());
+  handler('key:choose', async () => { const result = await dialog.showOpenDialog(win, { title: 'Choose SSH private key', properties: ['openFile'] }); if (result.canceled) return null; selectedKeys.add(result.filePaths[0]); return result.filePaths[0]; });
+  handler('sites:export', async () => { await sitesFile.refresh();const result = await dialog.showSaveDialog(win, { defaultPath: 'seruli-sites.json', filters: [{ name: 'JSON', extensions: ['json'] }] }); if (result.canceled) return false;
+    if(sitesFile.path&&path.resolve(result.filePath).toLowerCase()===path.resolve(sitesFile.path).toLowerCase())throw Error('This is your linked Site file. Changes are saved there automatically. Choose another file for an export copy.');
+    await fs.writeFile(result.filePath, require('./sites-file.cjs').encode(store.sites), { mode: 0o600 }); return true; });
+  handler('sites:import', async () => { await sitesFile.refresh();const revision=sitesFile.revision;const result = await dialog.showOpenDialog(win, { filters: [{ name: 'JSON', extensions: ['json'] }], properties: ['openFile'] }); if (result.canceled) return null; const raw = JSON.parse(await fs.readFile(result.filePaths[0], 'utf8')); const sites = validateSites(raw.sites); const confirm = await dialog.showMessageBox(win, { type: 'question', message: `Replace your workspace with ${sites.length} imported sites?`, detail: sitesFile.path?'This also updates your linked Site file. Export a backup first if needed.':'Export your current sites first if you need a backup.', buttons: ['Cancel', 'Replace'], defaultId: 0, cancelId: 0 }); if (confirm.response !== 1) return null; return (await sitesFile.save(sites,revision)).sites; });
+  handler('clipboard:write',text=>{if(typeof text!=='string'||text.length>20000000)throw Error('Clipboard text is too large.');clipboard.writeText(text);return true;});
+  handler('log:save', async content => { if (typeof content !== 'string' || content.length > 20000000) throw new Error('Log is too large.'); const result = await dialog.showSaveDialog(win, { defaultPath: `seruli-session-${Date.now()}.txt` }); if (result.canceled) return false; await fs.writeFile(result.filePath, (await terminalText).readableTerminalText(content), { mode: 0o600 }); return true; });
+  handler('snippets:save',async input=>{const snippets=validateSnippets(input);await saveStore(current=>({...current,snippets}));return snippets;});
+  handler('archive:list',()=>archive.list());
+  handler('archive:read',id=>archive.read(id));
+  handler('archive:folder',async id=>{if(id){shell.showItemInFolder(archive.absolute(archive.find(id).file));return;}const error=await shell.openPath(archive.root);if(error)throw new Error(error);});
+  handler('archive:export',async(id,format='text')=>{
+    if(!['text','raw'].includes(format))throw Error('Choose text or raw export.');
+    const ids=Array.isArray(id)?id:[id];if(!ids.length||ids.length>1000||ids.some(v=>typeof v!=='string'))throw Error('Invalid archive selection.');
+    const entries=[...new Set(ids)].map(id=>archive.find(id));if(entries.length>1&&entries.some(e=>e.kind!=='log'))throw Error('Only session logs can be combined.');
+    for(const s of sessions.values())if(entries.some(e=>e.id===s.log?.id))await s.log.queue;
+    const entry=entries[0],raw=format==='raw',name=String(entry.label||entry.context.deviceName||'session').replace(/[\\/:*?"<>|\x00-\x1f]/g,'_');
+    const result=await dialog.showSaveDialog(win,{defaultPath:`${name}-${entry.id.slice(0,8)}.${raw&&entry.kind==='log'?'log':'txt'}`,filters:[{name:raw?'Original archive':'Readable UTF-8 text',extensions:[raw&&entry.kind==='log'?'log':'txt']}]});
+    if(result.canceled)return false;for(let i=0;i<entries.length;i++)await archive.exportText(entries[i].id,result.filePath,{raw,append:i>0});return true;
+  });
+  handler('backup:save',input=>archive.saveBackup({...input,context:contextFor(input.context||{})}));
+  handler('session:task',async(id,input)=>{
+    const s=sessions.get(id);if(!s)throw new Error('Session is disconnected.');if(s.task||s.topologyJob)throw new Error('Another command task is already running.');
+    const mode=input.mode==='capture'?'capture':'snippet';
+    const task=new CommandRunner({commands:input.commands,prompt:s.prompt,mode,write:data=>{s.prompt=null;return writeSession(s,data);},onStep:progress=>emit({id,type:'task-progress',mode,...progress})});
+    s.task=task;emit({id,type:'task-start',mode});
+    try{const result=await task.start();if(mode==='capture'&&!result.content.trim())throw new Error('The device returned no configuration content. Nothing was saved.');return {...result,context:s.context,profile:String(input.profile||'Custom').slice(0,100),capturedAt:new Date().toISOString()};}
+    finally{if(s.task===task)s.task=null;if(sessions.get(id)===s)emit({id,type:'task-end'});}
+  });
+  handler('session:cancel-task',id=>{const s=sessions.get(id);if(s?.topologyJob)s.topologyJob.cancelled=true;s?.task?.cancel();});
+  handler('credentials:save',async input=>{if(input?.auth==='key'){const old=vault.list().find(p=>p.id===input.id);if(!selectedKeys.has(input.keyPath)&&old?.keyPath!==input.keyPath)throw new Error('Choose the private key using Browse first.');}return vault.save(input);});
+  handler('credentials:delete',async id=>{const result=await vault.remove(id);for(const [key,recipe] of recipes)if(recipe.credentialId===id)recipes.delete(key);return result;});
+  handler('serial-profile:save',async input=>{const clean=validateSerialProfile(input);if(!clean.id)clean.id=crypto.randomUUID();await saveStore(current=>{const profiles=current.serialProfiles||[],exists=profiles.some(p=>p.id===clean.id);if(!exists&&profiles.length>=200)throw new Error('Maximum 200 serial profiles.');return {...current,serialProfiles:exists?profiles.map(p=>p.id===clean.id?clean:p):[...profiles,clean]};});return store.serialProfiles;});
+  handler('serial-profile:delete',async id=>{await saveStore(current=>({...current,serialProfiles:(current.serialProfiles||[]).filter(p=>p.id!==id)}));return store.serialProfiles;});
+  handler('serial:break',async id=>{const s=sessions.get(id);if(!s?.port?.isOpen)throw new Error('Connect to a serial console first.');if(s.task||s.topologyJob)throw new Error('Wait for the command task to finish.');const set=value=>new Promise((resolve,reject)=>s.port.set({brk:value},error=>error?reject(error):resolve()));try{await set(true);await new Promise(resolve=>setTimeout(resolve,250));}finally{if(s.port.isOpen)await set(false);}});
+  async function connectNative(input,reuseId){
+    if(sessions.size+connectingCount>=16)throw new Error('Maximum 16 sessions.');
+    connectingCount++;let attemptId,token;
+    try{
+    const config={...input},id=reuseId||crypto.randomUUID();attemptId=id;token={cancelled:false};attempts.set(id,token);
+    let fromVault=false;
+    if(config.type==='ssh'&&config.credentialId){const resolved=await vault.resolve(config.credentialId);config.username=resolved.username;config.password=resolved.password;config.keyPath=resolved.keyPath;fromVault=true;}
+    if(token.cancelled)throw new Error('Connection cancelled.');const recipe={...config};if(fromVault){delete recipe.password;delete recipe.keyPath;}recipes.set(id,recipe);
+    while(recipes.size>64){const oldest=[...recipes.keys()].find(key=>!sessions.has(key)&&key!==id);if(!oldest)break;recipes.delete(oldest);}
+    if (config.type === 'serial') {
+      const available=await SerialPort.list(),portInfo=selectSerialPort(config,available);config.path=portInfo.path;config.serialNumber=portInfo.serialNumber||config.serialNumber||'';config.vendorId=portInfo.vendorId||'';config.productId=portInfo.productId||'';recipes.set(id,{...config});
+      if(token.cancelled)throw new Error('Connection cancelled.');const options=serialOptions(config);
+      const port = new SerialPort(options),session={port};await beginLog(id,session,config);if(token.cancelled){await session.log?.finish();throw new Error('Connection cancelled.');}sessions.set(id,session);
+      port.on('data', data => receiveData(id,data,session));
+      port.on('error',error=>{if(sessions.get(id)!==session)return;emit({id,type:'error',message:error.message});close(id,'remote',session);});
+      port.on('close',()=>close(id,'remote',session));
+      try { await new Promise((resolve, reject) => port.open(error => error ? reject(error) : resolve())); } catch (error) { close(id); throw error; }
+      // The renderer attaches before native I/O events are sent on the next turn.
+      return { id,context:session.context,logId:session.log?.id||null };
+    }
+    if (config.type !== 'ssh') throw new Error('Unsupported connection.');
+    const host = validateSites([{ name: 'connection', hosts: [config] }])[0].hosts[0];
+    if (!host.username) throw new Error('SSH username is required.');
+    const client = new Client(); const session = { client };await beginLog(id,session,config);if(token.cancelled){await session.log?.finish();throw new Error('Connection cancelled.');}sessions.set(id,session);
+    const key = `${host.address}:${host.port}`;
+    const options = { host: host.address, port: host.port, username: host.username, readyTimeout: 20000, keepaliveInterval: 15000, keepaliveCountMax: 3,
+      hostVerifier: (rawKey, verify) => {
+        const fingerprint = 'SHA256:' + crypto.createHash('sha256').update(rawKey).digest('base64').replace(/=+$/, '');
+        if (store.knownHosts[key] === fingerprint) { verify(true); return; }
+        if (store.knownHosts[key]) { session.retryable=false;emit({ id, type: 'error', message: 'Host key changed. Connection blocked. Verify the device and remove its entry in workspace.json only after independent confirmation.' }); verify(false); return; }
+        dialog.showMessageBox(win, { type: 'warning', message: `Trust SSH host ${key}?`, detail: `Verify this fingerprint with the device administrator:\n\n${fingerprint}`, buttons: ['Cancel', 'Trust and connect'], defaultId: 0, cancelId: 0 }).then(async result => {
+          if (result.response !== 1 || sessions.get(id)!==session) { session.retryable=false;verify(false); return; }
+          try { await saveStore(current => ({ ...current, knownHosts: { ...current.knownHosts, [key]: fingerprint } })); verify(true); } catch { verify(false); }
+        }).catch(() => verify(false));
+      }
+    };
+    try {
+      if (config.keyPath) { if (!fromVault&&!selectedKeys.has(config.keyPath)) throw new Error('Choose the private key using Browse first.'); options.privateKey = await fs.readFile(config.keyPath); if (config.password) options.passphrase = config.password; }
+      else options.password = String(config.password || '');
+      client.on('error', error => {if(sessions.get(id)!==session)return;if(error.level==='client-authentication'||/verification|authentication|handshake failed/i.test(error.message))session.retryable=false;emit({ id, type: 'error', message: error.message }); close(id); });
+      client.on('close',()=>close(id,'remote',session));
+      client.on('ready', () => client.shell({ term: 'xterm-256color', cols: config.cols || 100, rows: config.rows || 30 }, (error, stream) => {
+        if (sessions.get(id)!==session) { stream?.close(); return; }
+        if (error) {session.retryable=false;emit({ id, type: 'error', message: error.message }); close(id); return; }
+        session.stream = stream; emit({ id, type: 'ready' });
+        const visitedSite=store.sites.find(v=>v.id===session.context.siteId);if(visitedSite)topology.visit(visitedSite,session.context.hostId,session.context.address).catch(e=>emit({id,type:'topology-error',message:e.message}));
+        stream.on('data', data => receiveData(id,data,session));
+        stream.stderr.on('data', data => receiveData(id,data,session));
+        stream.on('close',()=>close(id,'remote',session));
+      }));
+      client.connect(options); return { id,context:session.context,logId:session.log?.id||null };
+    } catch (error) { close(id); throw error; }
+  }finally{if(attempts.get(attemptId)===token)attempts.delete(attemptId);connectingCount--;}
+  }
+  handler('session:connect',input=>connectNative(input));
+  handler('session:reconnect',async id=>{if(sessions.has(id)||reconnecting.has(id))throw new Error('This session is already connected or reconnecting.');const recipe=recipes.get(id);if(!recipe)throw new Error('Connection details expired. Open a new connection.');reconnecting.add(id);try{await closingSessions.get(id);return await connectNative(recipe,id);}finally{reconnecting.delete(id);}});
+  handler('session:forget',async id=>{if(attempts.has(id))attempts.get(id).cancelled=true;recipes.delete(id);return close(id,'manual');});
+  handler('session:write', (id, data) => { if (typeof data !== 'string' || data.length > 65536) throw new Error('Input too large.'); const s=sessions.get(id);if(!s)throw new Error('Session is disconnected.');if(s.task||s.topologyJob)throw new Error('A command task is running. Wait or cancel it before typing.');s.prompt=null;return writeSession(s,data); });
+  handler('session:resize', (id, cols, rows) => { if (!Number.isInteger(cols) || !Number.isInteger(rows) || cols < 1 || rows < 1 || cols > 1000 || rows > 1000) return; sessions.get(id)?.stream?.setWindow(rows, cols, 0, 0); });
+  handler('session:disconnect',id=>{if(attempts.has(id))attempts.get(id).cancelled=true;return close(id,'manual');});
+  win.on('closed', () => { for (const id of sessions.keys()) close(id,'manual'); });
+  await win.loadFile(path.join(__dirname, '../dist/index.html'));
+});
+let flushedOnQuit=false;
+app.on('before-quit',event=>{if(flushedOnQuit)return;event.preventDefault();for(const id of sessions.keys())close(id,'manual');Promise.allSettled([...pendingLogs,sitesFile?.stop(),saving,archive?.saving,vault?.queue,discovery.shutdown(),topology?.flush()]).then(()=>{flushedOnQuit=true;app.quit();});});
+app.on('window-all-closed', () => app.quit());

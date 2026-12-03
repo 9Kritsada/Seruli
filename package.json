@@ -1,0 +1,90 @@
+{
+  "name": "seruli",
+  "version": "0.12.1",
+  "private": true,
+  "description": "Serial and SSH workspace for network engineers",
+  "author": "Seruli",
+  "license": "MIT",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "start": "npm run build && electron .",
+    "build": "vite build",
+    "test": "node --test tests/*.test.cjs",
+    "dist:mac": "npm run build && electron-builder --mac",
+    "dist:win": "npm run build && electron-builder --win",
+    "postinstall": "electron-builder install-app-deps",
+    "test:ui": "playwright test",
+    "test:desktop": "npm run build && node scripts/smoke-desktop.cjs",
+    "dist:win:cross": "npm run dist:win -- --x64 -c.npmRebuild=false -c.win.signExecutable=false",
+    "test:workflows": "npm run build && node scripts/smoke-workflows.cjs",
+    "test:connections": "npm run build && node scripts/smoke-connections.cjs",
+    "test:cable": "npm run build && node scripts/smoke-cable-discovery.cjs",
+    "test:topology": "npm run build && node scripts/smoke-topology.cjs",
+    "test:storage": "npm run build && node scripts/smoke-sites-file.cjs"
+  },
+  "dependencies": {
+    "@xterm/addon-fit": "^0.10.0",
+    "@xterm/addon-search": "^0.15.0",
+    "@xterm/xterm": "^5.5.0",
+    "lucide": "^0.468.0",
+    "serialport": "^13.0.0",
+    "ssh2": "^1.16.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.51.0",
+    "electron": "^40.0.0",
+    "electron-builder": "^26.0.12",
+    "vite": "^6.1.0"
+  },
+  "build": {
+    "appId": "com.seruli.desktop",
+    "productName": "Seruli",
+    "asar": true,
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "package.json",
+      "shared/**/*",
+      "assets/icon.png",
+      "assets/icon.ico"
+    ],
+    "directories": {
+      "output": "release"
+    },
+    "mac": {
+      "category": "public.app-category.developer-tools",
+      "target": [
+        "dmg",
+        "zip"
+      ]
+    },
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "files": [
+        "dist/**/*",
+        "electron/**/*",
+        "package.json",
+        "shared/**/*",
+        "!node_modules/@serialport/bindings-cpp/build{,/**/*}",
+        "!node_modules/cpu-features/build{,/**/*}",
+        "!node_modules/ssh2/lib/protocol/crypto/build{,/**/*}",
+        "assets/icon.png",
+        "assets/icon.ico"
+      ],
+      "icon": "assets/icon.ico",
+      "signAndEditExecutable": true
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "installerIcon": "assets/icon.ico",
+      "uninstallerIcon": "assets/icon.ico"
+    },
+    "icon": "assets/icon.png"
+  },
+  "productName": "Seruli",
+  "type": "module"
+}

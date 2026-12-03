@@ -1,0 +1,22 @@
+const {test} = require('node:test');
+const assert = require('node:assert/strict');
+const {validateSites, serialOptions} = require('../electron/model.cjs');
+const site = () => ({id:'site-1', name:' Bangkok HQ ', hosts:[{id:'host-1',name:'Core',address:'192.168.1.1',username:'admin',password:'must-not-persist',privateKey:'must-not-persist'}]});
+test('inventory normalizes defaults and strips credentials',()=>{const result=validateSites([site()]);assert.equal(result[0].name,'Bangkok HQ');assert.equal(result[0].hosts[0].port,22);assert.equal(result[0].hosts[0].password,undefined);assert.equal(result[0].hosts[0].privateKey,undefined);});
+test('inventory preserves sites, IPv6, hostnames, notes and device identity',()=>{const s=site();s.hosts.push({id:'v6',address:'2001:db8::1',port:2222,notes:'Rack 2'},{id:'dns',address:'switch.example.internal'});assert.deepEqual(validateSites(validateSites([s])),validateSites([s]));});
+test('invalid imports fail rather than overwrite a workspace',()=>{for(const bad of [null,{},[null],[{name:'',hosts:[]}],[{name:'HQ',hosts:[null]}],[{name:'HQ',hosts:[{address:'bad host'}]}]])assert.throws(()=>validateSites(bad));});
+test('duplicate IDs and invalid SSH ports are rejected',()=>{const s=site();assert.throws(()=>validateSites([s,s]),/Duplicate site/);s.hosts.push({...s.hosts[0]});assert.throws(()=>validateSites([s]),/Duplicate device/);for(const port of [0,-1,65536,1.5,'abc']){const item=site();item.hosts[0].port=port;assert.throws(()=>validateSites([item]),/Port/);}});
+test('oversized imports are rejected',()=>{assert.throws(()=>validateSites(Array(501).fill(site())),/maximum/);const s=site();s.hosts=Array(2001).fill(s.hosts[0]);assert.throws(()=>validateSites([s]),/device list/);});
+test('serial defaults, flow control, and native options are explicit',()=>{assert.deepEqual(serialOptions({path:'/dev/cu.usbserial',baudRate:'9600',dataBits:'8',stopBits:'1',parity:'none',rtscts:true,xon:false}),{path:'/dev/cu.usbserial',baudRate:9600,dataBits:8,stopBits:1,parity:'none',rtscts:true,xon:false,xoff:false,autoOpen:false});assert.equal(serialOptions({path:'COM3',baudRate:115200,dataBits:8,stopBits:1,parity:'even',xon:true}).xoff,true);});
+test('invalid serial configurations never reach the driver',()=>{const valid={path:'COM3',baudRate:9600,dataBits:8,stopBits:1,parity:'none'};for(const delta of [{path:''},{baudRate:12345},{dataBits:9},{stopBits:3},{parity:'invalid'}])assert.throws(()=>serialOptions({...valid,...delta}),/Invalid serial/);});
+const {validateSettings} = require('../electron/model.cjs');
+test('old workspaces migrate to compact terminal defaults',()=>{assert.deepEqual(validateSettings(undefined),{theme:'seruli-dark',fontSize:12,lineHeight:1.2,highlight:true});assert.deepEqual(validateSettings(null),validateSettings(undefined));});
+test('appearance settings are bounded and drop unrelated or malformed data',()=>{assert.deepEqual(validateSettings({theme:'unknown',fontSize:100,lineHeight:0,highlight:false,password:'secret'}),{theme:'seruli-dark',fontSize:24,lineHeight:1.1,highlight:false});assert.deepEqual(validateSettings({theme:'paper',fontSize:9,lineHeight:Infinity,highlight:'no'}),{theme:'paper',fontSize:10,lineHeight:1.2,highlight:true});assert.equal(validateSettings({fontSize:12.5}).fontSize,12);});
+test('network highlights classify addresses and status without changing text',async()=>{
+  const {networkTokens}=await import('../src/highlight.js');
+  const text='Gi1/0/1 10.0.0.1/24 up | 2001:db8::1 | 00:1A:2B:3C:4D:5E | Vlan20 down';
+  const tokens=networkTokens(text);assert.deepEqual(tokens.map(t=>t.kind),['interface','ip','success','ip','mac','interface','error']);
+  for(const token of tokens)assert.equal(text.slice(token.start,token.end),token.text);
+  assert.equal(networkTokens('invalid-IP 999.1.2.3 10.0.0.1/99 abc:123: 2001:db8::1/129').filter(t=>t.kind==='ip').length,0);
+  assert.equal(networkTokens('0011.2233.4455')[0].kind,'mac');
+});

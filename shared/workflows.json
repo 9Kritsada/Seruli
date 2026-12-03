@@ -1,0 +1,17 @@
+{
+  "captureProfiles": [
+    {"id":"cisco-ios","name":"Cisco IOS / IOS XE","commands":"terminal length 0\nshow running-config"},
+    {"id":"cisco-nxos","name":"Cisco NX-OS","commands":"terminal length 0\nshow running-config"},
+    {"id":"aruba-cx","name":"Aruba AOS-CX","commands":"no page\nshow running-config"},
+    {"id":"junos","name":"Juniper Junos (operational mode)","commands":"set cli screen-length 0\nshow configuration | display set"},
+    {"id":"custom","name":"Custom / other device","commands":"show running-config"}
+  ],
+  "snippets": [
+    {"id":"builtin-ios-interfaces","name":"Interface status","vendor":"Cisco IOS","commands":"show interfaces status","description":"List switch ports and their status."},
+    {"id":"builtin-ios-vlans","name":"VLAN overview","vendor":"Cisco IOS","commands":"show vlan brief","description":"List configured VLANs."},
+    {"id":"builtin-ios-backup","name":"Display running configuration","vendor":"Cisco IOS","commands":"terminal length 0\nshow running-config","description":"Disable paging for this session, then display configuration."},
+    {"id":"builtin-aruba-interfaces","name":"Interface overview","vendor":"Aruba AOS-CX","commands":"show interface brief","description":"List interface state."},
+    {"id":"builtin-junos-interfaces","name":"Interface summary","vendor":"Juniper Junos","commands":"show interfaces terse","description":"List interface addresses and state."},
+    {"id":"builtin-junos-config","name":"Configuration as set commands","vendor":"Juniper Junos","commands":"set cli screen-length 0\nshow configuration | display set","description":"Display the permitted configuration in operational mode."}
+  ]
+}

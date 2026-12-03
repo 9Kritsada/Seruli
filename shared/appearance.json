@@ -1,0 +1,4 @@
+{
+  "defaults": {"theme":"seruli-dark","fontSize":12,"lineHeight":1.2,"highlight":true},
+  "themes": ["seruli-dark","midnight","ocean","dracula","nord","tokyo-night","forest","hacker-blue","hacker-green","paper","solarized-light","rose-pine"]
+}

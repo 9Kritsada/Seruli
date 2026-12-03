@@ -1,0 +1,57 @@
+# Dependencies and generated application builds
+node_modules/
+dist/
+release/
+
+# Test reports and caches
+test-results/
+playwright-report/
+playwright/.auth/
+playwright/.cache/
+coverage/
+.nyc_output/
+.vite/
+*.log
+
+# Generated promotional media (kept locally)
+promotions/
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+Desktop.ini
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Local environment and signing credentials
+.env
+.env.*
+!.env.example
+*.p12
+*.pfx
+*.key
+*.pem
+*.mobileprovision
+
+# Runtime user data; never publish real Site or credential files
+workspace.json
+workspace.json.tmp
+credentials.json
+credentials.json.tmp
+topology.json
+topology.json.tmp
+sites-file.json
+sites-file.json.tmp-*
+data-location.json
+data-location.json.tmp-*
+seruli-sites.json
+seruli-sites.json.tmp-*
+.seruli-workspace.json
+.seruli-migrate-*/
+artifacts/
+
+# Local network captures
+*.pcap
+*.pcapng

@@ -1,0 +1,2 @@
+import {test,expect} from '@playwright/test';
+test('browser preview clearly requires desktop for a Site file',async({page})=>{await page.goto('/');await page.locator('.data-tools summary').click();await page.getByRole('button',{name:'Site data file',exact:true}).click();await expect(page.getByRole('dialog')).toContainText('Available in the Seruli desktop app.');await expect(page.getByRole('button',{name:'Open Site file',exact:true})).toHaveCount(0);});
