@@ -15,36 +15,104 @@ export function networkTokens(text) {
   return found.sort((a,b)=>a.start-b.start||(a.kind==='mac'?-1:b.kind==='mac'?1:b.end-a.end)).filter((token,index,list)=>!list.slice(0,index).some(prev=>prev.start<=token.start&&prev.end>token.start));
 }
 
-export function attachHighlights(term,getSettings,getTheme) {
-  let pending=0,disposed=false,decorations=[];
-  const clear=()=>{for(const {decoration,marker} of decorations){decoration.dispose();marker.dispose();}decorations=[];};
-  function paint(){
-    pending=0;clear();
-    if(disposed||!getSettings().highlight||!term.element||term.element.closest('[hidden]'))return;
-    const buffer=term.buffer.active;
-    if(buffer.type!=='normal')return;
-    const colors=getTheme().semantic;
-    const start=Math.max(0,buffer.viewportY-1),end=Math.min(buffer.length,buffer.viewportY+term.rows+1);
-    for(let row=start;row<end;row++){
-      const line=buffer.getLine(row);if(!line)continue;
-      let text='',cells=[];
-      for(let x=0;x<line.length;x++){
-        const cell=line.getCell(x);if(!cell||cell.getWidth()===0)continue;
-        const chars=cell.getChars()||' ';
-        for(let j=0;j<chars.length;j++)cells.push(x);
-        text+=chars;
+function* visibleTokens(buffer, start, end, cols) {
+  let row = start;
+  while (row > 0 && buffer.getLine(row)?.isWrapped) row--;
+  while (row < end) {
+    let text = '';
+    const parts = [];
+    do {
+      const line = buffer.getLine(row);
+      const nextLine = buffer.getLine(row + 1);
+      const cells = [];
+      const offset = text.length;
+      for (let x = 0; x < cols; x++) {
+        const cell = line.getCell(x);
+        if (!cell || cell.getWidth() === 0) continue;
+        // A wide glyph can leave one unused cell before wrapping to the next row.
+        if (x === cols - 1 && !cell.getChars() && nextLine?.isWrapped && nextLine.getCell(0)?.getWidth() === 2) break;
+        const chars = cell.getChars() || ' ';
+        text += chars;
+        for (let index = 0; index < chars.length; index++) cells.push({x, width:cell.getWidth()});
       }
-      for(const token of networkTokens(text)){
-        const x=cells[token.start],last=cells[token.end-1];if(x===undefined||last===undefined||x>=term.cols)continue;
-        const marker=term.registerMarker(row-buffer.baseY-buffer.cursorY);if(!marker)continue;
-        const decoration=term.registerDecoration({marker,x,width:Math.min(term.cols-x,last-x+1),foregroundColor:colors[token.kind],layer:'top'});
-        if(!decoration){marker.dispose();continue;}
-        decoration.onRender(element=>{element.dataset.networkToken=token.kind;element.title=token.text;});
-        decorations.push({decoration,marker});
+      if (row >= start && row < end) parts.push({row, offset, cells});
+      row++;
+    } while (buffer.getLine(row)?.isWrapped);
+
+    for (const token of networkTokens(text)) {
+      for (const {row, offset, cells} of parts) {
+        const first = cells[Math.max(0, token.start - offset)];
+        const last = cells[Math.min(cells.length, token.end - offset) - 1];
+        if (first && last) yield {token, row, x:first.x, width:last.x + last.width - first.x};
       }
     }
   }
-  function refresh(){if(!pending&&!disposed)pending=requestAnimationFrame(paint);}
-  const listeners=[term.onWriteParsed(refresh),term.onScroll(refresh),term.onResize(refresh)];
-  return {refresh,dispose(){disposed=true;cancelAnimationFrame(pending);listeners.forEach(l=>l.dispose());clear();}};
+}
+
+export function attachHighlights(term, getSettings, getTheme) {
+  let pending = 0;
+  let disposed = false;
+  let decorations = [];
+
+  function remove({decoration, marker}) {
+    decoration.dispose();
+    marker.dispose();
+  }
+
+  function paint() {
+    pending = 0;
+    const buffer = term.buffer.active;
+    if (!getSettings().highlight || buffer.type !== 'normal') {
+      decorations.forEach(remove);
+      decorations = [];
+      return;
+    }
+    if (!term.element || term.element.closest('[hidden]')) return;
+
+    const colors = getTheme().semantic;
+    const start = Math.max(0, buffer.viewportY - 1);
+    const end = Math.min(buffer.length, buffer.viewportY + term.rows + 1);
+    // Markers follow their rows when xterm trims or moves scrollback.
+    const previous = new Map();
+    for (const entry of decorations) {
+      if (!entry.marker.isDisposed && !entry.decoration.isDisposed) {
+        previous.set(`${entry.marker.line}:${entry.key}`, entry);
+      }
+    }
+    const next = [];
+    for (const {token, row, x, width} of visibleTokens(buffer, start, end, term.cols)) {
+      const color = colors[token.kind];
+      const key = `${x}:${width}:${token.kind}:${color}:${token.text}`;
+      const existing = previous.get(`${row}:${key}`);
+      if (existing) {
+        next.push(existing);
+        previous.delete(`${row}:${key}`);
+        continue;
+      }
+      const marker = term.registerMarker(row - buffer.baseY - buffer.cursorY);
+      if (!marker) continue;
+      const decoration = term.registerDecoration({marker, x, width, foregroundColor:color, layer:'top'});
+      if (!decoration) {
+        marker.dispose();
+        continue;
+      }
+      decoration.onRender(element=>{element.dataset.networkToken=token.kind;element.title=token.text;});
+      next.push({decoration, marker, key});
+    }
+    const retained = new Set(next);
+    for (const entry of decorations) if (!retained.has(entry)) remove(entry);
+    decorations = next;
+  }
+
+  function refresh() {
+    if (!pending && !disposed) pending = requestAnimationFrame(paint);
+  }
+
+  const listeners = [term.onWriteParsed(refresh), term.onScroll(refresh), term.onResize(refresh), term.buffer.onBufferChange(refresh)];
+  return {refresh, dispose(){
+    disposed = true;
+    cancelAnimationFrame(pending);
+    listeners.forEach(listener=>listener.dispose());
+    decorations.forEach(remove);
+  }};
 }

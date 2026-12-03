@@ -5,7 +5,7 @@ async function nativeFixture(page){
     window.seruli={
       load:async()=>({sites:[],settings:JSON.parse(localStorage.getItem('seruli-settings')||'null')}),
       saveSettings:async settings=>{localStorage.setItem('seruli-settings',JSON.stringify(settings));return settings;},
-      ports:async()=>[{path:'COM3'}],onEvent:cb=>{window.emitSession=cb;},connect:async()=>({id:'session-'+(++index)}),write:async()=>{},resize:async()=>{},disconnect:async id=>window.emitSession({id,type:'closed'}),saveLog:async data=>{window.savedLog=data;return true;}
+      ports:async()=>[{path:'COM3'}],onEvent:cb=>{window.emitSession=cb;},connect:async()=>({id:'session-'+(++index)}),write:async()=>{},resize:async(id,cols)=>{window.terminalCols=cols;},disconnect:async id=>window.emitSession({id,type:'closed'}),saveLog:async data=>{window.savedLog=data;return true;}
     };
   });
 }
@@ -58,4 +58,59 @@ test('settings update multiple live sessions and reset defaults without reconnec
   await page.getByRole('button',{name:'Terminal appearance'}).click();await page.getByRole('button',{name:'Reset defaults'}).click();await page.getByRole('button',{name:'Save appearance'}).click();
   for(const rows of await page.locator('.terminal-mount .xterm-rows').all())await expect(rows).toHaveCSS('font-size','12px');
   expect(await page.locator('.terminal-status.connected').count()).toBe(2);
+});
+
+test('terminal fits complete rows above the footer when search and command status appear',async({page})=>{
+  await nativeFixture(page);await page.goto('/');await serial(page);
+  const rows=terminalRows(page).locator(':scope > div');
+  const initialRows=await rows.count();
+  const expectRowsInsideMount=()=>expect.poll(()=>rows.last().evaluate(row=>{
+    const mount=row.closest('.terminal-mount');
+    return row.getBoundingClientRect().bottom<=mount.getBoundingClientRect().bottom-parseFloat(getComputedStyle(mount).paddingBottom)+0.5;
+  })).toBe(true);
+  await expectRowsInsideMount();
+  await page.getByRole('button',{name:'Search terminal',exact:true}).click();
+  await expect.poll(()=>rows.count()).toBeLessThan(initialRows);
+  await expectRowsInsideMount();
+  await page.getByRole('button',{name:'Close terminal search'}).click();
+  await expect(rows).toHaveCount(initialRows);
+  await page.evaluate(()=>window.emitSession({id:'session-1',type:'task-start',mode:'snippet'}));
+  await expect.poll(()=>rows.count()).toBeLessThan(initialRows);
+  await expectRowsInsideMount();
+  await page.evaluate(()=>window.emitSession({id:'session-1',type:'task-end'}));
+  await expect(rows).toHaveCount(initialRows);
+});
+
+test('network highlights stay painted when output arrives and terminal search is active',async({page})=>{
+  await nativeFixture(page);await page.goto('/');await serial(page);
+  const send=data=>page.evaluate(data=>window.emitSession({id:'session-1',type:'data',data:btoa(data)}),data);
+  const ip=page.locator('.terminal-mount [data-network-token="ip"][title="10.0.0.1"]');
+  await send('Gi1/0/1 10.0.0.1 up\r\n');
+  await expect(ip).toBeVisible();
+  const decoration=await ip.elementHandle();
+  await send('another command\r\n');
+  await expect(terminalRows(page)).toContainText('another command');
+  await page.getByRole('button',{name:'Search terminal',exact:true}).click();
+  await page.getByRole('searchbox',{name:'Search terminal output'}).fill('10.0.0.1');
+  await expect(page.locator('.find-results')).toHaveText('1/1');
+  await expect(ip).toBeVisible();
+  expect(await ip.evaluate((element,original)=>element===original,decoration)).toBe(true);
+  const outputRow=terminalRows(page).locator(':scope > div').filter({hasText:'10.0.0.1'});
+  await expect.poll(()=>outputRow.locator('span').evaluateAll(spans=>spans
+    .filter(span=>getComputedStyle(span).color==='rgb(120, 217, 223)')
+    .map(span=>span.textContent).join(''))).toBe('10.0.0.1');
+});
+
+test('an IP address stays highlighted across a terminal line wrap',async({page})=>{
+  await nativeFixture(page);await page.goto('/');await serial(page);
+  await page.setViewportSize({width:1000,height:720});
+  await expect.poll(()=>page.evaluate(()=>window.terminalCols)).toBeGreaterThan(10);
+  await page.evaluate(()=>{
+    const line=' '.repeat(window.terminalCols-5)+'10.0.0.1\r\n';
+    window.emitSession({id:'session-1',type:'data',data:btoa(line)});
+  });
+  const ip=page.locator('.terminal-mount [data-network-token="ip"][title="10.0.0.1"]');
+  await expect(ip).toHaveCount(2);
+  await expect(ip.first()).toBeVisible();
+  await expect(ip.last()).toBeVisible();
 });
