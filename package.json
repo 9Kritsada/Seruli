@@ -21,7 +21,8 @@
     "test:connections": "npm run build && node scripts/smoke-connections.cjs",
     "test:cable": "npm run build && node scripts/smoke-cable-discovery.cjs",
     "test:topology": "npm run build && node scripts/smoke-topology.cjs",
-    "test:storage": "npm run build && node scripts/smoke-sites-file.cjs"
+    "test:storage": "npm run build && node scripts/smoke-sites-file.cjs",
+    "test:setup": "npm run build && node scripts/smoke-setup.cjs"
   },
   "dependencies": {
     "@xterm/addon-fit": "^0.10.0",

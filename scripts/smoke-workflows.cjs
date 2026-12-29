@@ -3,7 +3,7 @@ const {Server}=require('ssh2');
 const {generateKeyPairSync}=require('node:crypto');
 const fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path'),assert=require('node:assert/strict');
 (async()=>{
- const profile=await fs.mkdtemp(path.join(os.tmpdir(),'seruli-workflows-'));let app,server,revision=1;const commands=[];
+ const profile=await fs.mkdtemp(path.join(os.tmpdir(),'seruli-workflows-'));await fs.writeFile(path.join(profile,'preferences.json'),JSON.stringify({version:1,language:'en',setupComplete:true}));let app,server,revision=1;const commands=[];
  const key=generateKeyPairSync('rsa',{modulusLength:2048,privateKeyEncoding:{type:'pkcs1',format:'pem'},publicKeyEncoding:{type:'pkcs1',format:'pem'}}).privateKey;
  try{
   server=new Server({hostKeys:[key]},client=>{

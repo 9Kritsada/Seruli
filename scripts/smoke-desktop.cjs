@@ -7,7 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const assert = require('node:assert/strict');
 (async () => {
-  const profile = await fs.mkdtemp(path.join(os.tmpdir(), 'seruli-smoke-'));
+  const profile = await fs.mkdtemp(path.join(os.tmpdir(), 'seruli-smoke-'));await fs.writeFile(path.join(profile,'preferences.json'),JSON.stringify({version:1,language:'en',setupComplete:true}));
   const key = () => generateKeyPairSync('rsa', {modulusLength:2048, privateKeyEncoding:{type:'pkcs1',format:'pem'}, publicKeyEncoding:{type:'pkcs1',format:'pem'}}).privateKey;
   let app, server, sshPort;
   async function startServer(hostKey, port=0) {

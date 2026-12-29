@@ -145,7 +145,12 @@ Snippets อยู่ใน `workspace.json` ส่วน logs/snapshots อย�
 
 ## Cable discovery — ค้นหา Switch/Port โดยไม่ใช้ SSH (0.9)
 
-เปิด **Cable discovery** → เลือก Ethernet adapter → กด **เริ่มฟังจากสาย LAN** แอปรับ LLDP/CDP จากสาย Ethernet โดยตรง ไม่ส่งแพ็กเก็ต/คำสั่งไป Switch และไม่ต้องได้ IP จาก DHCP ก่อน
+เปิด **Cable discovery** → เลือกการ์ดเครือข่าย → กด **Start test / เริ่มทดสอบ** แอปตรวจตามลำดับ Link, Switch port, IP, Gateway, DNS และ Internet พร้อมสรุปผ่าน/ไม่ผ่าน ส่วน Switch port ใช้ LLDP/CDP จากสาย Ethernet โดยตรง ไม่ส่งคำสั่งไป Switch
+
+- การตรวจ Gateway/DNS/Internet ส่งข้อมูลจริงผ่านการ์ดที่เลือก (ping, DNS query และ HTTPS ไป `speed.cloudflare.com`) เฉพาะเมื่อกดเริ่ม
+- **Test speed** แยกปุ่ม วัด Ping, Jitter, Download, Upload กับ endpoint สาธารณะของ Cloudflare ใช้ข้อมูลสูงสุดประมาณ 350 MB ต่อครั้ง และตรวจ byte counter ว่าข้อมูลผ่านการ์ดที่เลือกจริง
+- Cloudflare จำกัดปริมาณต่อ IP หากทดสอบติดกันหลายครั้ง ดาวน์โหลดอาจถูกพักราว 1 ชั่วโมง ก่อนแจกจ่ายในวงกว้างควรตรวจเงื่อนไขการใช้บริการ หรือเปลี่ยนเป็น server ของตัวเอง (`SERVER` ใน `electron/network-test.cjs`)
+- พอร์ต LAN ของคอมพิวเตอร์วัด PoE, ความยาวสาย และการเข้าหัวไม่ได้
 
 - รายการ adapter แสดงชื่อ hardware บน macOS และ friendly name/ความเร็ว/link state บน Windows เมื่อ OS ให้ข้อมูลได้ แนะนำการ์ดแบบมีสายให้อัตโนมัติเฉพาะเมื่อพบตัวที่เชื่อมต่ออยู่เพียงตัวเดียว และจำตัวที่เลือกเองไว้ ไม่เริ่มจับข้อมูลอัตโนมัติ
 - **Quick**: เมื่อได้ประกาศแรก จะเก็บข้อมูลต่ออีก 5 วินาทีแล้วจบ เพื่อให้มีโอกาสเห็นอีก protocol
@@ -154,7 +159,7 @@ Snippets อยู่ใน `workspace.json` ส่วน logs/snapshots อย�
 - เปลี่ยนหน้าหรือ reload renderer แล้วกลับมาควบคุมการค้นหาที่ยังทำงานอยู่ได้จากสถานะใน backend ไม่สร้างตัวจับแพ็กเก็ตซ้อน
 - ผลหลักแสดง **Switch / Port / VLAN** ส่วน management IP และ port description อยู่ถัดลงมา รายละเอียด chassis/source MAC, platform, timestamp และ TTL เปิดดูเพิ่มได้ ข้อมูลที่ไม่ได้ประกาศแสดง Not advertised; ผล live ที่เกิน TTL จะแสดงให้สแกนใหม่
 - **Copy report** คัดลอกข้อมูลประกาศพร้อมระบุว่าเป็น live capture หรือ historical import ไม่มีรหัสผ่าน/credential profile รวมอยู่
-- **Open LLDP/CDP PCAP** อ่าน classic Ethernet PCAP สูงสุด 2 MiB ได้แม้เครื่องยังไม่มีสิทธิ์/driver สำหรับจับข้อมูลสด สำหรับ PCAPNG ให้ export เป็น pcap ใน Wireshark ก่อน รองรับ Ethernet, 802.1Q/QinQ ไม่รับ raw IP/loopback captures
+- **Advanced → Open LLDP/CDP PCAP** อ่าน classic Ethernet PCAP สูงสุด 2 MiB ได้แม้เครื่องยังไม่มีสิทธิ์/driver สำหรับจับข้อมูลสด สำหรับ PCAPNG ให้ export เป็น pcap ใน Wireshark ก่อน รองรับ Ethernet, 802.1Q/QinQ ไม่รับ raw IP/loopback captures
 
 **macOS** ใช้ tcpdump ที่มากับ OS หากบัญชีไม่มีสิทธิ์ BPF จะขอสิทธิ์จากระบบเฉพาะครั้งนั้น แอปไม่รับ/เก็บ password และไม่แก้สิทธิ์ `/dev/bpf*` ถาวร ตัวช่วยส่งข้อมูลผ่าน TCP บน `127.0.0.1` เท่านั้น พร้อม token สุ่มเฉพาะการค้นหาที่ backend ตรวจสอบก่อนอ่าน PCAP ไม่มีการส่งออกไปเครือข่ายภายนอกหรือเขียนไฟล์ packet ด้วย root ตัวช่วยมี watchdog จำกัดเวลาและอ่านเพียง cancellation marker ใน private temporary directory
 
@@ -170,11 +175,10 @@ Switch ต้องเปิด LLDP transmit หรือ CDP บนพอร�
 
 อ้างอิง: [dumpcap options](https://www.wireshark.org/docs/man-pages/dumpcap.html), [CDP fields](https://www.cisco.com/c/en/us/td/docs/routers/ios-xe/system-management/system-management/m_nm-cdp-discover-xe.html), [LLDP dissector reference](https://github.com/wireshark/wireshark/blob/master/epan/dissectors/packet-lldp.c)
 
-[ตัวอย่าง Cable discovery](screenshots/cable-discovery-0.9.0.png)
 
-## Site topology (0.10)
+## Site topology
 
-เปิด **Site topology** ใน sidebar หรือกด Topology จากหน้า Site/แถบ Terminal เพื่อวาด network diagram แยก Site ตามข้อมูลที่เก็บไว้
+เปิด **Site topology** ใน sidebar แล้ว**เลือกไซต์ก่อน** (ค้นหาได้) หรือกด Topology จากหน้า Site/แถบ Terminal เพื่อเข้าไซต์นั้นโดยตรง ผังไล่จากบนลงล่าง โดยเลือกอุปกรณ์บนสุดจาก Internet/router/firewall ก่อน แล้วดูรุ่น (chassis/aggregation), ชื่อ (core/dist) และพอร์ต uplink ของ Switch เปลี่ยนเองได้ที่ View options → Top device อุปกรณ์ใต้ Switch เรียงซ้ายไปขวาตามเลขพอร์ตของ Switch ตัวบน ส่วน AP/กล้องเรียงเป็นคอลัมน์ ข้อมูล LLDP และ CDP ของอุปกรณ์เดียวกันจะถูกรวมเมื่อ MAC, IPv4 หรือคู่พอร์ตตรงกัน สีเส้นมาจากความเร็วที่กรอกไว้เท่านั้น ไม่เดาจากชื่อพอร์ต และไม่ได้บันทึกว่าเป็น Fiber หรือ UTP ซูมได้ด้วยการจีบนิ้วบน Touchpad หรือ Ctrl/Cmd + scroll
 
 1. เปิด SSH จากอุปกรณ์ที่บันทึกใน Site เมื่อเชื่อมต่อสำเร็จจะจำ host ID, address และเวลาเข้าใช้งานใน `topology.json` ให้อัตโนมัติ ไม่ส่งคำสั่งหลัง login เอง และไม่เก็บ password/key ใน topology
 2. กด **Collect neighbors** เลือก session, source device และ CLI profile ตรวจคำสั่งก่อนเริ่ม ต้องอยู่ที่ EXEC prompt นอก configuration mode สำหรับ Serial/Quick SSH ต้องเลือก source device ให้ตรงกับเครื่องที่ต่อจริง
@@ -182,7 +186,7 @@ Switch ต้องเปิด LLDP transmit หรือ CDP บนพอร�
 4. ตรวจ **Review topology collection** ก่อนกด **Save to topology** ข้อมูลสำเร็จจะแทนเฉพาะ protocol ของ source device นั้น คำสั่งที่ล้มเหลว/ข้อมูลไม่ครบจะไม่ล้างข้อมูลเดิม ผล 0 neighbors ที่อ่านได้จริงจะแสดงคำเตือนก่อน Save เพราะจะล้างรายการเดิมของ protocol นั้น Cancel task หยุดการเก็บ ไม่ส่ง Ctrl+C ไป Switch
 5. ระบบจับคู่ neighbor ด้วย management address หรือชื่อเต็มที่ตรงกับอุปกรณ์/hostname ที่เคยเก็บใน Site ถ้าจับคู่ไม่ชัดเจนจะแสดงเป็น **Neighbor only** คลิกแล้ว Bind to device ได้ ไม่ตัด domain/เดาชื่อ/IP range และไม่สร้างเส้นระหว่าง Site โดยอัตโนมัติ
 6. รายงานสองฝั่งและ LLDP/CDP ที่เป็นคู่พอร์ตเดียวกันจะรวมเป็นเส้นเดียว ส่วน parallel links คนละพอร์ตยังแสดงแยก คลิกเส้นเพื่อดู protocol, เวลาและ output ที่ใช้เป็นหลักฐาน กราฟเป็น snapshots หลายเวลารวมกัน ไม่ใช่สถานะ link แบบสดหรือการยืนยันสภาพสายจริง
-7. เลือก **Layout root**, Auto layout, Fit และ Zoom ได้ ลาก Switch เพื่อจัดตำแหน่งหรือลากพื้นหลังเพื่อเลื่อน ใช้ลูกศรเมื่อโฟกัส node เพื่อขยับ (Shift เพิ่มระยะ) ตำแหน่งบันทึกข้ามการเปิดแอป
+7. ใน **View options** เลือกอุปกรณ์บนสุด แสดง/ซ่อนชื่อพอร์ต และกด Arrange automatically ได้ ลากอุปกรณ์เพื่อย้ายหรือลากพื้นหลังเพื่อเลื่อน ใช้ลูกศรเมื่อโฟกัสอุปกรณ์เพื่อขยับ (Shift เพิ่มระยะ) ตำแหน่งบันทึกข้ามการเปิดแอป (ตำแหน่งที่จัดไว้ในผังแนวนอนรุ่นก่อนจะไม่ถูกนำมาใช้) เพิ่ม Internet/WAN ได้จาก Add → Add endpoint และส่งออก PNG/SVG จากเมนู Export
 8. **Add link** เพิ่มการเชื่อมต่อจากความรู้หน้างาน โดยระบุสองอุปกรณ์และพอร์ต เส้น manual เป็นเส้นประ ความเร็วที่กรอกเองมี `*` สี 1G เป็นเขียว, 10G ขึ้นไปเป็นฟ้า ไม่มีการอนุมาน speed จากชื่อ Te/Gi หรือความสามารถสูงสุดของ interface หากข้อมูล manual ตรงกับคู่พอร์ตที่เก็บได้ จะรวมหลักฐานไว้ด้วยกัน ลบข้อมูล manual ได้จากรายละเอียดเส้น
 9. กด **PNG / SVG** เพื่อเลือกที่บันทึกภาพ PNG จะเรนเดอร์ทั้งกราฟบนพื้นขาวพร้อมชื่อ/IP/พอร์ต ไม่ใช่ screenshot ของ viewport จึงไม่ตัดส่วนที่เลื่อนออกนอกจอ ขยายสูงสุด 2 เท่าและจำกัดด้าน 8192px/30ล้าน pixels; Site ใหญ่หรือเลื่อน node ห่างมากควรใช้ SVG เพื่อซูม/พิมพ์ต่อโดยไม่เสียความคมชัด
 
@@ -194,7 +198,6 @@ Browser preview รองรับวาง output, manual links, layout แล�
 
 อ้างอิงคำสั่งผู้ผลิต: [Cisco LLDP](https://www.cisco.com/c/en/us/td/docs/ios-xml/ios/cether/command/ce-cr-book/ce-s1.html), [Cisco CDP](https://www.cisco.com/c/en/us/td/docs/ios-xml/ios/cdp/command/cdp-cr-book/cdp-cr-a1.html), [CBS LLDP](https://www.cisco.com/c/en/us/td/docs/switches/lan/csbms/CBS_250_350/CLI/cbs-350-cli-/lldp-commands.html), [CBS paging](https://www.cisco.com/c/en/us/td/docs/switches/lan/csbms/CBS_250_350/CLI/cbs-350-cli-/user-interface-commands.html), [Aruba LLDP](https://arubanetworking.hpe.com/techdocs/AOS-CX/10.13/HTML/fundamentals_6200/Content/Chp_Dev_disc/LLDP_cmds/sho-lld-nei-inf-10.htm)
 
-[ตัวอย่าง PNG ที่ export จากข้อมูลทดสอบ](screenshots/topology-export-0.10.0.png)
 
 ## Switch port map, cameras and visibility (0.11)
 
@@ -202,7 +205,7 @@ Browser preview รองรับวาง output, manual links, layout แล�
 - Set **Modeled ports** and **Modeled port prefix** for a physical front-panel sketch, e.g. `24` and `Gi1/0/`. `0` shows only recorded ports. The count/prefix are user-entered, not detected from the hardware. Unknown ports are **No data**, never assumed free, Up, or Down. Extra observed uplink ports remain visible.
 - **Add endpoint** records a camera/CCTV, endpoint, AP or other device without creating an SSH connection. Then **Add link** selects its Switch, local port and endpoint port. These links are explicitly Manual. Edit/delete the endpoint through its graph node; deleting removes its manual links too.
 - An LLDP/CDP neighbor can be classified using **Device category** in its node dialog. Devices that do not advertise neighbors are not discovered automatically; a complete camera/endpoint inventory still needs manual or verified external information. No MAC-table/ARP endpoint scan is performed by this feature.
-- Expand **Visible items** and tick/untick categories or individual devices. This changes the diagram and PNG/SVG export; original captures/endpoints/links remain saved. **Show everything** restores the full view. Filters, classifications and port models persist per Site in `topology.json` and remain separate from Export Sites JSON.
+- Open **View options** and tick/untick categories or individual devices. This changes the diagram and PNG/SVG export; original captures/endpoints/links remain saved. **Show everything** restores the full view. Filters, classifications and port models persist per Site in `topology.json` and remain separate from Export Sites JSON.
 
 ## Copy and readable Log / Config export (0.11.1)
 
