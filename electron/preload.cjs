@@ -2,7 +2,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 const invoke = channel => (...args) => ipcRenderer.invoke(channel, ...args);
 contextBridge.exposeInMainWorld('seruli', {
   platform:process.platform,
-  chooseDataFolder:invoke('setup:choose-folder'),completeSetup:invoke('setup:complete'),setLanguage:invoke('preferences:language'),
+  chooseDataFolder:invoke('setup:choose-folder'),completeSetup:invoke('setup:complete'),setLanguage:invoke('preferences:language'),openWebsite:invoke('about:website'),
   releaseNotesPending:invoke('release:pending'),releaseNotesSeen:invoke('release:seen'),
   knownHosts: invoke('ssh:known-hosts'),
   forgetHost: invoke('ssh:forget-host'), answerSshPrompt: invoke('ssh:prompt-answer'),

@@ -1,4 +1,4 @@
 {
   "defaults": {"theme":"seruli-dark","fontSize":12,"lineHeight":1.2,"highlight":true},
-  "themes": ["seruli-dark","midnight","ocean","dracula","nord","tokyo-night","forest","hacker-blue","hacker-green","paper","solarized-light","rose-pine"]
+  "themes": ["seruli-dark","midnight","ocean","dracula","nord","tokyo-night","forest","hacker-blue","hacker-green","paper","solarized-light","rose-pine","obsidian","graphite","carbon","slate","deep-teal","abyss-blue","indigo-night","plum","wine","ember","copper","mocha","olive-drab","pine","phosphor-amber","phosphor-white","neon-cyber","synthwave","aurora","high-contrast-dark","snow","linen","sand","mint","sky","lavender","blossom","sage","silver","high-contrast-light","catppuccin-mocha","catppuccin-macchiato","catppuccin-frappe","one-dark","gruvbox-dark","everforest-dark","kanagawa-wave","monokai-soft","night-owl","ayu-mirage","material-ocean","flexoki-dark","github-dim","zenburn","iceberg","catppuccin-latte","gruvbox-light","everforest-light","one-light","rose-pine-dawn","ayu-light","flexoki-light","soft-day"]
 }

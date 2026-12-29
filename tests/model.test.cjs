@@ -20,3 +20,11 @@ test('network highlights classify addresses and status without changing text',as
   assert.equal(networkTokens('invalid-IP 999.1.2.3 10.0.0.1/99 abc:123: 2001:db8::1/129').filter(t=>t.kind==='ip').length,0);
   assert.equal(networkTokens('0011.2233.4455')[0].kind,'mac');
 });
+test('saved logs are coloured like the terminal without changing or executing their text',async()=>{
+  const {highlightHtml}=await import('../src/highlight.js');
+  const esc=v=>v.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
+  const text='Gi1/0/1   <img src=x>  notconnect  105\nTwe1/0/2 connected 10.0.0.1\n\n!';
+  const html=highlightHtml(text,esc);
+  assert.equal(html.replace(/<span data-network-token="\w+">|<\/span>/g,''),esc(text));
+  assert.deepEqual([...html.matchAll(/token="(\w+)">([^<]*)</g)].map(m=>m[1]+':'+m[2]),['interface:Gi1/0/1','error:notconnect','interface:Twe1/0/2','success:connected','ip:10.0.0.1']);
+});

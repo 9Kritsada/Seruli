@@ -55,3 +55,6 @@ artifacts/
 # Local network captures
 *.pcap
 *.pcapng
+
+# Draft text for commits and GitHub Releases, kept locally
+RELEASE_NOTES.md

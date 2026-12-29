@@ -28,10 +28,10 @@ test('simplified workspace fits a small desktop window and works in a light them
   await page.goto('/');
   await expect(page.locator('html')).toHaveAttribute('data-theme','paper');
   await expect(page.getByRole('button',{name:'New site',exact:true})).toBeInViewport();
-  await expect(page.getByRole('button',{name:'Appearance',exact:true})).toBeInViewport();
+  await expect(page.getByRole('button',{name:'Settings',exact:true})).toBeInViewport();
   expect(await page.locator('#content').evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
   await page.locator('.site-card-main').click();
   await expect(page.getByRole('button',{name:'Connect',exact:true})).toBeVisible();
-  await page.locator('.data-tools summary').click();
+  await page.getByRole('button',{name:'Settings',exact:true}).click();await page.getByRole('button',{name:'Data & sync'}).click();
   await expect(page.getByRole('button',{name:'Export workspace'})).toBeVisible();
 });

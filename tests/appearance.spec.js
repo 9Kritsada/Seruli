@@ -11,24 +11,24 @@ async function nativeFixture(page){
 }
 async function serial(page){await page.getByRole('button',{name:/Serial console/}).click();await page.getByRole('button',{name:'Connect',exact:true}).click();}
 const terminalRows=page=>page.locator('.terminal-panel:not([hidden]) .xterm-rows');
-test('compact defaults, 12 previews, cancellation and persisted appearance across reload',async({page})=>{
+test('compact defaults, theme previews and appearance that applies at once and persists across reload',async({page})=>{
   const errors=[];page.on('pageerror',e=>errors.push(e.message));await nativeFixture(page);await page.goto('/');await serial(page);
   await expect(terminalRows(page)).toHaveCSS('font-size','12px');
   await page.getByRole('button',{name:'Terminal appearance',exact:true}).click();
   await expect(page.getByLabel('Terminal font size')).toHaveValue('12');
-  await expect(page.getByRole('radio')).toHaveCount(12);
+  await expect(page.getByRole('radio')).toHaveCount(65);
   for(const theme of ['Paper Light','Hacker Green','Ocean','Seruli Dark']){
-    await page.getByRole('radio',{name:new RegExp(theme)}).check();
+    await page.getByRole('radio',{name:new RegExp('^'+theme)}).check();
     await expect(page.locator('#appearance-preview-terminal .xterm')).toBeVisible();
   }
-  await page.getByRole('radio',{name:/Paper Light/}).check();await page.getByLabel('Terminal font size').fill('16');
-  await page.getByRole('button',{name:'Cancel',exact:true}).click();
-  await expect(terminalRows(page)).toHaveCSS('font-size','12px');
-  await expect(page.locator('html')).toHaveAttribute('data-theme','seruli-dark');
-  await page.getByRole('button',{name:'Appearance',exact:true}).click();
-  await page.getByRole('radio',{name:/Paper Light/}).check();await page.getByLabel('Terminal font size').fill('11');await page.getByLabel('Line spacing').selectOption('1.1');
-  await page.getByRole('button',{name:'Save appearance'}).click();
-  await expect(terminalRows(page)).toHaveCSS('font-size','11px');await expect(page.locator('html')).toHaveAttribute('data-theme','paper');
+  // Every choice applies at once; closing the dialog keeps it.
+  await page.getByRole('radio',{name:/Paper Light/}).check();await page.getByLabel('Terminal font size').fill('16');await page.getByLabel('Terminal font size').blur();
+  await expect(terminalRows(page)).toHaveCSS('font-size','16px');await expect(page.locator('html')).toHaveAttribute('data-theme','paper');
+  await page.getByRole('button',{name:'Done',exact:true}).click();
+  await page.getByRole('button',{name:'Settings',exact:true}).click();await page.getByRole('button',{name:'Appearance',exact:true}).click();
+  await page.getByLabel('Terminal font size').fill('11');await page.getByLabel('Line spacing').selectOption('1.1');
+  await page.getByRole('button',{name:'Workspace',exact:true}).click();await page.locator('.tab button').first().click();
+  await expect(terminalRows(page)).toHaveCSS('font-size','11px');
   await page.reload();await serial(page);await expect(terminalRows(page)).toHaveCSS('font-size','11px');await expect(page.locator('html')).toHaveAttribute('data-theme','paper');
   expect(errors).toEqual([]);
 });
@@ -45,17 +45,17 @@ test('network highlights survive split chunks and line rewrites; readable export
   await send('\r\x1b[2Kno address\r\n');await expect(page.locator('.terminal-mount [data-network-token="ip"]')).toHaveCount(2);
   await page.getByRole('button',{name:'Save session log'}).click();
   expect(await page.evaluate(()=>window.savedLog)).toBe('Gi1/0/1 10.0.0.1 up\nMAC 00:1A:2B:3C:4D:5E\nIPv6 2001:db8::1\nno address\n');
-  await page.getByRole('button',{name:'Terminal appearance'}).click();await page.getByLabel('Highlight network details').uncheck();await page.getByRole('button',{name:'Save appearance'}).click();
+  await page.getByRole('button',{name:'Terminal appearance'}).click();await page.getByLabel('Highlight network details').uncheck();await page.getByRole('button',{name:'Done',exact:true}).click();
   await expect(page.locator('.terminal-mount [data-network-token]')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 test('settings update multiple live sessions and reset defaults without reconnecting',async({page})=>{
   await nativeFixture(page);await page.goto('/');await serial(page);
   await page.getByRole('button',{name:'Workspace',exact:true}).click();await serial(page);
-  await page.getByRole('button',{name:'Terminal appearance'}).click();await page.getByLabel('Terminal font size').fill('18');await page.getByRole('radio',{name:/Ocean Dark/}).check();await page.getByRole('button',{name:'Save appearance'}).click();
+  await page.getByRole('button',{name:'Terminal appearance'}).click();await page.getByLabel('Terminal font size').fill('18');await page.getByLabel('Terminal font size').blur();await page.getByRole('radio',{name:/^Ocean Dark/}).check();await page.getByRole('button',{name:'Done',exact:true}).click();
   await expect(page.locator('.terminal-panel')).toHaveCount(2);
   for(const rows of await page.locator('.terminal-mount .xterm-rows').all())await expect(rows).toHaveCSS('font-size','18px');
-  await page.getByRole('button',{name:'Terminal appearance'}).click();await page.getByRole('button',{name:'Reset defaults'}).click();await page.getByRole('button',{name:'Save appearance'}).click();
+  await page.getByRole('button',{name:'Terminal appearance'}).click();await page.getByRole('button',{name:'Reset defaults'}).click();await page.getByRole('button',{name:'Done',exact:true}).click();
   for(const rows of await page.locator('.terminal-mount .xterm-rows').all())await expect(rows).toHaveCSS('font-size','12px');
   expect(await page.locator('.terminal-status.connected').count()).toBe(2);
 });
@@ -113,4 +113,24 @@ test('an IP address stays highlighted across a terminal line wrap',async({page})
   await expect(ip).toHaveCount(2);
   await expect(ip.first()).toBeVisible();
   await expect(ip.last()).toBeVisible();
+});
+
+test('every theme can be picked, recolours the app and survives a reload',async({page})=>{
+  await nativeFixture(page);await page.goto('/');
+  await page.getByRole('button',{name:'Settings',exact:true}).click();await page.getByRole('button',{name:'Appearance',exact:true}).click();
+  const ids=await page.locator('input[name="theme"]').evaluateAll(list=>list.map(input=>input.value));
+  expect(new Set(ids).size).toBe(65);
+  const seen=new Set();
+  for(const id of ids){
+    await page.locator(`label:has(input[value="${id}"])`).click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme',id);
+    seen.add(await page.locator('html').evaluate(e=>['--app-bg','--app-panel','--accent','--app-fg'].map(name=>e.style.getPropertyValue(name)).join()));
+  }
+  expect(seen.size).toBe(65);
+  await page.getByRole('button',{name:'General',exact:true}).click();await page.getByRole('button',{name:'Appearance',exact:true}).click();
+  await expect(page.locator(`input[value="${ids.at(-1)}"]`)).toBeChecked();
+  await expect(page.locator(`label:has(input[value="${ids.at(-1)}"])`)).toBeInViewport();
+  await page.getByRole('button',{name:'Light',exact:true}).click();await expect(page.locator('.theme-choice:visible')).toHaveCount(20);
+  await page.getByRole('button',{name:'All',exact:true}).click();await expect(page.locator('.theme-choice:visible')).toHaveCount(65);
+  await page.reload();await expect(page.locator('html')).toHaveAttribute('data-theme',ids.at(-1));
 });
