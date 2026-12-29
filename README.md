@@ -88,7 +88,8 @@ Download the latest installers for **macOS** and **Windows** from [GitHub Releas
 
 > [!NOTE]
 > - Releases may trail the latest commits on `main`.
-> - Installers are currently unsigned and unnotarized, so macOS Gatekeeper or Windows SmartScreen may show a warning on first launch.
+> - macOS builds are ad-hoc signed but not notarized. If macOS blocks the first launch, open **System Settings → Privacy & Security** and choose **Open Anyway**.
+> - Windows installers are unsigned, so SmartScreen may show a warning on first launch.
 > - On **Windows**, capturing LLDP/CDP frames in **Cable Discovery** requires [Wireshark](https://www.wireshark.org/download.html) with [Npcap](https://npcap.com/#download).
 
 ### Run from Source
