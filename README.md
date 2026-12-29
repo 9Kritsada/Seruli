@@ -22,10 +22,10 @@ npm start
 The setup screen asks for:
 
 - **Language**: English (US) or Thai
-- **Theme**: 12 dark and light themes
+- **Theme**: 65 dark and light themes
 - **Data folder**: the system default, or a folder you choose
 
-Language and theme can be changed later in **Appearance**. The data folder can only be chosen on the setup screen.
+Language and theme can be changed later in **Settings**. The data folder can only be chosen on the setup screen.
 
 ## Features
 
@@ -42,13 +42,13 @@ Language and theme can be changed later in **Appearance**. The data folder can o
 
 On the first connection, or when a key changes, the app shows the fingerprint before any password is sent. Compare it with your administrator or the console before approving, and choose **Cancel** if unsure. Older devices are asked about before legacy SSH is used, unless you chose to remember it.
 
-Manage saved keys under **Known hosts** in the sidebar: search, copy, remove and reset legacy settings.
+Manage saved keys under **Settings → Connections → Known hosts**: search, copy, remove and reset legacy settings.
 
 ![Host key changed warning](screenshots/ssh-host-key.png)
 
 ### Logs, configs and snippets
 
-- Automatic session logs
+- Automatic session logs, shown in the same colours as the terminal
 - **Backup config**, then compare Before and After
 - Command snippets by vendor, plus your own
 
@@ -90,7 +90,7 @@ The default data folder is `~/Library/Application Support/Seruli/` (macOS) or `%
 
 - Files in the data folder are **not encrypted**. They hold IPs and usernames, and logs or configs may contain secrets echoed by a device. Check before sharing.
 - Export Sites does not include passwords, known hosts, logs or topology.
-- To share the Site file between computers through a cloud drive, use **Workspace data → Site data file**. Simultaneous edits on two computers are not merged.
+- To share the Site file between computers through a cloud drive, use **Settings → Data & sync → Site data file**. Simultaneous edits on two computers are not merged.
 
 ## Limitations
 
@@ -134,3 +134,7 @@ npm run dist:win:cross          # Windows x64 from macOS
 Output goes to `release/`. Pushing a `v*` tag makes GitHub Actions build the installers and keep them as workflow artifacts; it does not create a Release.
 
 Do not commit environment files, certificates or real site data.
+
+## Credits
+
+Seruli is designed and developed by **9krits** — [9krits.com](https://9krits.com).

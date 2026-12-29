@@ -1,6 +1,15 @@
 // Shown inside the app. Newest first; the first entry must match the version in package.json.
 const item=(type,en,th)=>({type,en,th});
 export const releaseNotes=[
+  {version:'0.13.1',date:'2026-12-29',items:[
+    item('new','Welcome tour on first start, with language, theme and data folder one step at a time.','หน้าต้อนรับแบบทีละขั้นเมื่อเปิดครั้งแรก: ภาษา ธีม และโฟลเดอร์ข้อมูล'),
+    item('new','One Settings page for language, appearance, connections, data and About (by 9krits, 9krits.com).','รวมการตั้งค่าไว้หน้าเดียว: ภาษา การแสดงผล การเชื่อมต่อ ข้อมูล และเกี่ยวกับ (โดย 9krits, 9krits.com)'),
+    item('improved','Simpler sidebar, a clearer Site data file window and short how-to steps on the main pages.','แถบซ้ายโล่งขึ้น หน้าไฟล์ข้อมูลไซต์เข้าใจง่ายขึ้น และมีขั้นตอนสั้น ๆ บอกวิธีใช้ในหน้าหลัก'),
+    item('note','Connection profiles, Known hosts, Site data file and Export / Import moved into Settings.','Connection profiles, Known hosts, ไฟล์ข้อมูลไซต์ และ Export / Import ย้ายไปอยู่ในหน้าตั้งค่า'),
+    item('new','Saved logs and config snapshots are coloured like the terminal: IPs, MACs, interfaces and up/down states.','หน้าดู Log และ Config ที่บันทึกไว้แสดงสีเหมือน Terminal: IP, MAC, interface และสถานะ up/down'),
+    item('new','53 more themes, 65 in all, including soft low-glare palettes such as Catppuccin, Gruvbox, Everforest and One Dark.','เพิ่มธีมอีก 53 แบบ รวมเป็น 65 แบบ มีชุดสีนุ่มสบายตา เช่น Catppuccin, Gruvbox, Everforest และ One Dark'),
+    item('improved','notconnect, err-disabled and Twe/Tw/Fo/Hu/Fi interfaces are highlighted too.','ไฮไลต์ notconnect, err-disabled และ interface แบบ Twe/Tw/Fo/Hu/Fi ด้วย'),
+  ]},
   {version:'0.13.0',date:'2026-12-29',items:[
     item('new','First-run setup: choose the language, theme and where your work data is kept.','หน้าตั้งค่าครั้งแรก: เลือกภาษา ธีม และโฟลเดอร์เก็บข้อมูลงาน'),
     item('new','Thai language, switchable in Appearance.','รองรับภาษาไทย สลับได้ในหน้าการแสดงผล'),

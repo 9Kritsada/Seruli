@@ -8,11 +8,23 @@ export function networkTokens(text) {
     const [ip,prefix]=value.split('/');if(prefix!==undefined&&Number(prefix)>128)return false;
     try{return Boolean(new URL(`http://[${ip.split('%')[0]}]/`).hostname);}catch{return false;}
   });
-  add(/\b(?:TenGigabitEthernet|TwentyFiveGigE|FortyGigabitEthernet|HundredGigE|GigabitEthernet|FastEthernet|Ethernet|Port-channel|Loopback|Vlan|Te|Gi|Fa|Eth|Po)\d+(?:[/.:-]\d+)*\b/gi,'interface');
-  add(/\b(?:administratively down|down|failed|failure|error|denied|unreachable|invalid|shutdown)\b/gi,'error');
+  add(/\b(?:TenGigabitEthernet|TwentyFiveGigE|FortyGigabitEthernet|HundredGigE|GigabitEthernet|FastEthernet|Ethernet|Port-channel|Loopback|Vlan|Twe|Tw|Te|Gi|Fa|Fi|Fo|Hu|Eth|Po)\d+(?:[/.:-]\d+)*\b/gi,'interface');
+  add(/\b(?:administratively down|down|notconnect|err-disabled|failed|failure|error|denied|unreachable|invalid|shutdown)\b/gi,'error');
   add(/\b(?:up|connected|success|enabled|established)\b/gi,'success');
   // Prefer MAC over IPv6 when an address could be read as both.
   return found.sort((a,b)=>a.start-b.start||(a.kind==='mac'?-1:b.kind==='mac'?1:b.end-a.end)).filter((token,index,list)=>!list.slice(0,index).some(prev=>prev.start<=token.start&&prev.end>token.start));
+}
+
+/** The same colouring for saved logs, as HTML. Escaping happens here; the text itself is unchanged. */
+export function highlightHtml(text, esc) {
+  return String(text).split('\n').map(line => {
+    let html = '', at = 0;
+    for (const token of networkTokens(line)) {
+      html += esc(line.slice(at, token.start)) + `<span data-network-token="${token.kind}">${esc(token.text)}</span>`;
+      at = token.end;
+    }
+    return html + esc(line.slice(at));
+  }).join('\n');
 }
 
 function* visibleTokens(buffer, start, end, cols) {

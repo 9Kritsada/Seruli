@@ -66,3 +66,10 @@ Output logs/config snapshots remain local and unencrypted and can contain device
 - Release notes: not shown to a new user; shown once to a profile with an older or missing `lastSeenVersion`.
 - Not exercised: physical switches, a Windows machine, packaged installers for this version.
 - Network diagram: no title or footer; the line legend and link colours are covered by unit tests. Cable type (fiber or UTP) is inferred from port names, entered speed and device names, and has not been checked against physical cabling.
+
+## More themes and coloured saved logs (0.13.1 — 29 December 2026)
+
+- Themes: 65 presets; a unit test checks text and colour contrast for each, and a browser test selects and saves every one.
+- Saved logs and config snapshots use the terminal's highlight colours. Markup in a log stays text, and copy and export are unchanged plain text.
+- Run on macOS: 99 unit tests, 56 browser tests and the seven Electron smoke scripts.
+- Welcome tour, Settings page and Site data file window (29 December 2026): 99 unit tests, 56 browser tests and the seven Electron smoke scripts pass on macOS; screens checked in English and Thai at 1000×700.

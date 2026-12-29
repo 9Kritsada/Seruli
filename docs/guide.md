@@ -10,8 +10,8 @@
 - **When an SSH host key changes**, Seruli shows the saved and presented values before sending any login data. If you have confirmed that the new value is correct, choose **Replace and connect**. For a different key type, **Add and connect** keeps both. Choose **Cancel** if you cannot confirm it.
 - **Older devices**: when the usual settings cannot be negotiated, the app asks before **Retry with legacy SSH**, only for the category that needs it. Older algorithms can offer weaker protection; use them only with devices you have checked. The approval applies to that tab, including Reconnect. To use it in new tabs, tick **Remember this setting for this device after login**; only the algorithms that succeeded with that key are remembered. Undo this at **Known hosts → Reset legacy settings**.
 - **Terminal**: multiple tabs, ANSI terminal, resize, disconnect and saving output to a file.
-- **Appearance**: open it from the sidebar or the settings icon on the terminal bar. Font size 10–24 px (default 12 px), line spacing 1.1–1.6 and 12 dark and light themes, with a live preview before **Save appearance**. Saved values apply to every tab and persist after restart.
-- **Network highlights**: colours IPv4/IPv6, MAC addresses, interfaces and up/down/error states; switch it on or off in Appearance. It is a display layer only and adds no ANSI codes to device data or log files.
+- **Appearance**: open **Settings → Appearance**, or the settings icon on the terminal bar. Changes apply and save as you make them. Font size 10–24 px (default 12 px), line spacing 1.1–1.6 and 65 dark and light themes, with a live preview before **Save appearance**. Saved values apply to every tab and persist after restart.
+- **Network highlights**: colours IPv4/IPv6, MAC addresses, interfaces and up/down/error states; switch it on or off in Appearance. Saved logs and config snapshots are shown in the same colours. It is a display layer only and adds no ANSI codes to device data or log files; Copy and Export stay plain text.
 - **Workspace**: search sites and IPs with Cmd/Ctrl K, import and export JSON; data stays on your computer.
 
 Appearance settings are stored under `settings` in `workspace.json`, separately from Sites, so importing or exporting Sites does not change the theme or font size. Older workspaces without settings use Seruli Dark, 12 px and 1.2 line spacing. Highlighting works in the normal console buffer; full-screen programs that use the alternate screen keep their own colours.
@@ -50,7 +50,7 @@ Vendor references for the command profiles: [Cisco terminal length](https://www.
 
 ## Credential profiles, reconnect and terminal tools
 
-- **Connection profiles → New credential** saves a username with a password, or a private key path with passphrase, to share between devices from Add/Edit device or the SSH form. Saved secrets are never sent back to the window. An empty secret field when editing keeps the existing value.
+- **Settings → Connections → New credential** saves a username with a password, or a private key path with passphrase, to share between devices from Add/Edit device or the SSH form. Saved secrets are never sent back to the window. An empty secret field when editing keeps the existing value.
 - Secrets use [Electron safeStorage](https://www.electronjs.org/docs/latest/api/safe-storage/) (Keychain on macOS, DPAPI on Windows). If system encryption is unavailable, saving is refused; there is no plaintext fallback. Profiles are tied to the OS account and computer, so create them again on a new machine. An unsigned Mac app may ask for Keychain access again after an update. This encryption does not protect against every program running as the same OS user.
 - Site export contains only the credential ID, never the profile's username, password or vault. Profile name, username and key path are unencrypted metadata, so do not put secrets in a profile name. The private key file must stay at the chosen path.
 - **Serial profiles** save port, baud, data bits, stop bits, parity and flow control. If the adapter has a serial number, it is used to find the port again. No other adapter is substituted when it is missing or ambiguous; choose the port yourself. Profiles live in the workspace, outside Site export.
@@ -142,7 +142,7 @@ Original files remain in the archive. In **Logs & backups → View**, use **Expo
 
 ## Shared Site file
 
-Open **Workspace data → Site data file**. On the first computer, choose **Create Site file** and save `seruli-sites.json` in your Google Drive / OneDrive / iCloud synced folder. On the second computer, choose **Open Site file** and select its synced copy. An existing Export file works directly. Linking takes effect immediately, without restarting.
+Open **Settings → Data & sync → Site data file**. On the first computer, choose **Create Site file** and save `seruli-sites.json` in your Google Drive / OneDrive / iCloud synced folder. On the second computer, choose **Open Site file** and select its synced copy. An existing Export file works directly. Linking takes effect immediately, without restarting.
 
 This file uses exactly the Export/Import shape: `{ "version": 1, "sites": [...] }`. It contains Site names, building groups, device names/IPs, ports, usernames, notes and credential references. Settings, known hosts, logs, configuration backups, topology, encrypted passwords and private keys are not part of this file. Set up credentials separately on each computer.
 

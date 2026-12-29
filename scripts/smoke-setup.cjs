@@ -3,13 +3,14 @@ const {_electron:electron}=require('@playwright/test'),fs=require('node:fs/promi
 (async()=>{const base=await fs.mkdtemp(path.join(os.tmpdir(),'seruli-setup-')),profile=path.join(base,'profile'),chosen=path.join(base,'chosen'),shots=process.env.SERULI_SHOTS;let app;
 const env={...process.env};delete env.ELECTRON_RUN_AS_NODE;
 const launch=async()=>{app=await electron.launch({executablePath:process.env.SERULI_EXECUTABLE||undefined,args:[...(process.env.SERULI_EXECUTABLE?[]:[path.resolve(__dirname,'..')]),`--user-data-dir=${profile}`],env});const page=await app.firstWindow();await page.waitForSelector('h1');return page;};
+const next=page=>page.locator('.setup-card [type=submit]').click();
 const shot=async(page,name)=>{if(shots){await page.waitForTimeout(300);await page.screenshot({path:path.join(shots,name+'.png')});}};
 try{await fs.mkdir(chosen,{recursive:true});let page=await launch();const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setSize(1000,700));
- await page.getByRole('radio',{name:'ไทย'}).check();await page.getByRole('radio',{name:/Paper Light/}).check();
+ await next(page);await page.getByRole('radio',{name:'ไทย'}).check();await next(page);await shot(page,'welcome-features');await next(page);await page.getByRole('radio',{name:/Paper Light/}).check();await next(page);
  await app.evaluate(({dialog},dir)=>{dialog.showOpenDialog=async()=>({canceled:false,filePaths:[dir]});},chosen);
  await page.getByRole('radio',{name:/โฟลเดอร์ที่เลือกเอง/}).check();await page.getByRole('button',{name:'เลือกโฟลเดอร์…'}).click();await page.getByText('จะสร้างโฟลเดอร์ข้อมูล Seruli ใหม่ที่นี่').waitFor();await shot(page,'setup');
- await page.getByRole('button',{name:'เริ่มใช้งาน'}).click();await page.locator('.setup-screen').waitFor({state:'detached'});
+ await next(page);await page.getByRole('button',{name:'ย้อนกลับ'}).click();await next(page);await page.getByRole('button',{name:'เริ่มใช้งาน'}).click();await page.locator('.setup-screen').waitFor({state:'detached'});
  await page.getByRole('heading',{name:'ไซต์ทั้งหมด'}).waitFor();await shot(page,'th-home');
  // A new user has nothing to catch up on.
  assert.equal(await page.locator('#modal[open]').count(),0);
@@ -24,9 +25,16 @@ try{await fs.mkdir(chosen,{recursive:true});let page=await launch();const errors
  await fs.stat(path.join(folder,'artifacts','index.json'));await fs.stat(path.join(folder,'topology.json'));await assert.rejects(fs.stat(path.join(profile,'topology.json')).then(async()=>{const local=JSON.parse(await fs.readFile(path.join(profile,'topology.json'),'utf8'));assert.ok(!JSON.stringify(local).includes('Camera'));throw Object.assign(Error('source copy only'),{code:'ENOENT'});}),{code:'ENOENT'});await assert.rejects(fs.stat(path.join(folder,'credentials.json')),{code:'ENOENT'});
  assert.equal(JSON.parse(await fs.readFile(path.join(folder,'workspace.json'),'utf8')).sites.length,1);
  await page.locator('.site-card-main').click();await shot(page,'th-site');
- for(const view of ['topology','cable','archive','snippets','profiles']){await page.locator(`nav [data-nav="${view}"]`).click();await shot(page,'th-'+view);}
- await page.locator('[data-action="appearance"]').click();await shot(page,'th-appearance');await page.getByLabel('ภาษา').selectOption('en');await page.getByRole('button',{name:'บันทึกการแสดงผล'}).click();
- await page.getByRole('button',{name:'Connection profiles',exact:true}).waitFor();
+ for(const view of ['topology','cable','archive','snippets']){await page.locator(`.sidebar [data-nav="${view}"]`).click();await shot(page,'th-'+view);}
+ await page.locator('.sidebar [data-nav="settings"]').click();
+ for(const tab of ['appearance','connections','data','about']){await page.locator(`[data-settings="${tab}"]`).click();await shot(page,'th-'+tab);}
+ // The tour can be watched again and changes nothing.
+ await page.locator('[data-action="tour"]').click();await next(page);await next(page);await page.locator('.setup-screen').waitFor({state:'detached'});
+ // Only the fixed address can be opened.
+ await app.evaluate(({shell})=>{global.opened=[];shell.openExternal=async url=>{global.opened.push(url);};});
+ await page.locator('[data-action="website"]').click();await page.evaluate(()=>window.seruli.load());assert.deepEqual(await app.evaluate(()=>global.opened),['https://9krits.com']);
+ await page.locator('[data-settings="general"]').click();await page.locator('input[name="language"][value="en"]').check();
+ await page.getByRole('button',{name:'Connections',exact:true}).waitFor();
  // topology lives with the rest of the work data
  await page.evaluate(()=>window.seruli.load());
  await app.close();app=null;
@@ -52,14 +60,14 @@ try{await fs.mkdir(chosen,{recursive:true});let page=await launch();const errors
  }
  // Setup can adopt a folder that already holds Seruli data, without rewriting its sites.
  const second=path.join(base,'second');app=await electron.launch({executablePath:process.env.SERULI_EXECUTABLE||undefined,args:[...(process.env.SERULI_EXECUTABLE?[]:[path.resolve(__dirname,'..')]),`--user-data-dir=${second}`],env});page=await app.firstWindow();await page.waitForSelector('.setup-screen');page.on('pageerror',e=>errors.push(e.message));
- await page.getByRole('radio',{name:'ไทย'}).check();await page.getByRole('radio',{name:/โฟลเดอร์ที่เลือกเอง/}).check();
+ await next(page);await page.getByRole('radio',{name:'ไทย'}).check();await next(page);await next(page);await next(page);await page.getByRole('radio',{name:/โฟลเดอร์ที่เลือกเอง/}).check();
  const cluttered=path.join(base,'cluttered');await fs.mkdir(path.join(cluttered,'Seruli Workspace'),{recursive:true});await fs.writeFile(path.join(cluttered,'Seruli Workspace','notes.txt'),'x');
  await app.evaluate(({dialog},dir)=>{dialog.showOpenDialog=async()=>({canceled:false,filePaths:[dir]});},cluttered);
  await page.getByRole('button',{name:'เลือกโฟลเดอร์…'}).click();await page.locator('.setup-card .form-error',{hasText:'โฟลเดอร์นี้มีไฟล์อื่นอยู่'}).waitFor();
  assert.doesNotMatch(await page.locator('.setup-card .form-error').innerText(),/Error invoking|This folder/);
  await app.evaluate(({dialog},dir)=>{dialog.showOpenDialog=async()=>({canceled:false,filePaths:[dir]});},folder);
  await page.getByRole('button',{name:'เลือกโฟลเดอร์…'}).click();await page.getByText('1 ไซต์ 1 อุปกรณ์').waitFor();await shot(page,'setup-open');
- await page.getByRole('button',{name:'เริ่มใช้งาน'}).click();await page.locator('.setup-screen').waitFor({state:'detached'});
+ await next(page);await page.getByRole('button',{name:'เริ่มใช้งาน'}).click();await page.locator('.setup-screen').waitFor({state:'detached'});
  const adopted=await page.evaluate(()=>window.seruli.load());assert.equal(adopted.sites[0].name,'HQ');assert.equal(adopted.dataFolder.path,folder);assert.equal((await page.evaluate(()=>window.seruli.listArchive())).length,1);
  assert.deepEqual(errors,[]);console.log('PASS: first-run language, theme and data folder persist across restart; credentials stay local; language can be changed later.');
 }finally{await app?.close();await fs.rm(base,{recursive:true,force:true});}})().catch(e=>{console.error(e);process.exit(1);});

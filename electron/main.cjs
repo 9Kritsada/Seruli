@@ -165,6 +165,7 @@ app.whenReady().then(async () => {
   handler('store:save', async (sites,revision) => (await sitesFile.save(sites,revision)).sites);
   // Release notes open once after an update; the version is recorded here, not taken from the page.
   handler('release:pending',()=>preferences.value.lastSeenVersion!==app.getVersion());
+  handler('about:website',()=>shell.openExternal('https://9krits.com'));
   handler('release:seen',async()=>{await preferences.save({lastSeenVersion:app.getVersion()});return true;});
   handler('preferences:language',async language=>(await preferences.save({language})).language);
   handler('setup:choose-folder',async()=>{
