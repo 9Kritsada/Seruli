@@ -707,3 +707,11 @@ html[lang="th"] .storage-path { font-family: inherit; }
 .topo-search input { flex: 1; min-width: 0; min-height: 38px; padding: 8px 12px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--app-bg); color: var(--app-fg); }
 .topo-panel .check-field { margin: 0; min-height: 0; }
 .topo-search { display: flex; align-items: center; gap: 8px; }
+
+.site-file-error{color:var(--app-red,#ef8e8e)!important;}
+
+.known-hosts { max-height: 54vh; overflow-y: auto; }
+.known-hosts .archive-row > div { min-width: 0; overflow-wrap: anywhere; }
+.known-hosts code { display: block; margin-top: 7px; font-size: 12px; line-height: 1.6; user-select: text; }
+.known-hosts .icon-button { flex-shrink: 0; }
+.known-hosts [data-reset-legacy] { margin-top: 10px; padding: 5px 10px; font-size: 11px; }

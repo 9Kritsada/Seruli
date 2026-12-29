@@ -13,7 +13,9 @@ npm start
 
 - **Sites**: สร้างงาน/ไซต์ ใส่สถานที่และบันทึก เพิ่มอุปกรณ์พร้อม IP/hostname, SSH port, username, ประเภท และ notes
 - **Serial console**: ตรวจหา COM port บน Windows หรือ `/dev/cu.*` บน macOS, refresh, เลือก baud rate และ data bits / stop bits / parity / flow control; ค่าเริ่มต้น 9600 8N1
-- **SSH**: เชื่อมต่อด้วย password หรือ private key (รองรับ passphrase), ตรวจสอบ fingerprint ก่อนเชื่อถือ host ใหม่ และปฏิเสธ host key ที่เปลี่ยน
+- **SSH** เชื่อมต่อด้วย password หรือ private key ที่มี passphrase ได้ เมื่อเชื่อมต่อครั้งแรกให้ตรวจ SHA-256 fingerprint กับผู้ดูแลหรือผ่าน Serial Console แล้วกด **Trust and connect** แอปจะจำกุญแจแยกตาม Site, IP/hostname, port และชนิดกุญแจ เปิด **Connection profiles → Known hosts** เพื่อค้นหาและคัดลอก fingerprint
+- **เมื่อ SSH host key เปลี่ยน** Seruli จะแสดงค่าเดิมและค่าใหม่ก่อนส่งข้อมูลล็อกอิน ถ้าตรวจสอบกับผู้ดูแลหรือผ่าน Serial Console แล้วว่าค่าใหม่ถูกต้อง ให้กด **Replace and connect** หากเป็นกุญแจอีกชนิด ให้กด **Add and connect** เพื่อเก็บทั้งสองชนิด กด **Cancel** ถ้ายังยืนยันไม่ได้
+- **SSH กับอุปกรณ์รุ่นเก่า** เมื่อเจรจาด้วยค่ามาตรฐานไม่สำเร็จ แอปจะขออนุญาตใช้ **Retry with legacy SSH** เฉพาะหมวดที่จำเป็น อัลกอริทึมเก่าอาจมีความปลอดภัยต่ำกว่า ใช้เฉพาะกับอุปกรณ์ที่ตรวจสอบแล้ว การอนุญาตมีผลในแท็บนั้นรวมถึง Reconnect หากต้องการใช้ในแท็บใหม่ด้วย ให้เลือก **Remember this setting for this device after login** ในหมวดที่ต้องการ แอปจะจำเฉพาะอัลกอริทึมที่ใช้สำเร็จกับกุญแจนั้น ยกเลิกได้ที่ **Connection profiles → Known hosts → Reset legacy settings**
 - **Terminal**: หลายแท็บ, ANSI terminal, resize, disconnect และบันทึก output เป็นไฟล์
 - **Appearance**: เปิดจาก sidebar หรือไอคอนตั้งค่าบนแถบ Terminal ปรับฟอนต์ 10–24 px (ค่าเริ่มต้น 12 px), line spacing 1.1–1.6 และธีม 12 แบบ ทั้งมืด/สว่าง พร้อม live preview ก่อน Save appearance ค่าที่บันทึกมีผลกับทุกแท็บและจำไว้หลังปิดแอป
 - **Network highlights**: เน้นสี IPv4/IPv6, MAC address, interface และสถานะ up/down/error เปิด/ปิดได้ใน Appearance สีเป็นเพียงชั้นแสดงผล ไม่แทรก ANSI เพิ่มในข้อมูลจากอุปกรณ์หรือไฟล์ log
@@ -69,7 +71,7 @@ npm run dist:win    # บน Windows → release/*.exe (NSIS)
 
 Credential profiles เก็บ secret แบบเข้ารหัสใน `credentials.json` แยกจาก workspace โดยใช้ระบบของ OS ผ่าน Electron safeStorage ส่วนการกรอกรหัสผ่านแบบ manual เก็บเฉพาะ RAM จนปิดแท็บหรือแอป ไม่บันทึกใน Site หรือ export; เนื้อหา private key ไม่ถูกคัดลอกเข้าฐานข้อมูล ไฟล์ workspace และ export มี IP, username และ notes จึงควรเก็บในพื้นที่ที่เหมาะสม Import จะแทนที่รายการ Site หลังยืนยันและคง known hosts เดิมไว้ ควร export สำรองก่อน
 
-Host key ที่เปลี่ยนจะถูกบล็อก หากเปลี่ยนอุปกรณ์จริง ให้ตรวจสอบ fingerprint ผ่านช่องทางที่เชื่อถือได้ แล้วปิดแอป สำรอง `workspace.json` และลบเฉพาะรายการ `knownHosts["IP:PORT"]` ของอุปกรณ์นั้นก่อนเปิดใหม่
+Seruli บันทึก fingerprint หลังล็อกอินสำเร็จเท่านั้น รายการจากรุ่นเดิมที่ยังไม่มี Site และชนิดกุญแจจะแสดงเป็น **Earlier workspace** และผูกกับ Site ที่เชื่อมต่อสำเร็จครั้งแรกหลังอัปเดต การใช้ Quick SSH นอก Site จะแยกเก็บใน **Quick connections** ข้อมูล Known hosts และการอนุญาต SSH รุ่นเก่าอยู่ในเครื่องและไม่รวมในไฟล์ส่งออก Site
 
 Session log เป็น output ที่อุปกรณ์ส่งกลับและอาจมีข้อมูล config หรือข้อมูลลับที่ echo กลับ ควรตรวจสอบก่อนแชร์ บัฟเฟอร์ log เก็บข้อความล่าสุดไม่เกิน 2 ล้านตัวอักษร และ terminal scrollback 10,000 บรรทัด รองรับพร้อมกันสูงสุด 16 sessions
 

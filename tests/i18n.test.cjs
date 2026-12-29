@@ -5,7 +5,7 @@ const {DataLocation}=require('../electron/data-location.cjs');
 const root=path.join(__dirname,'..');
 const placeholders=text=>[...text.matchAll(/\{(\w+)\}/g)].map(m=>m[1]).sort();
 test('every literal tr() key has a Thai translation with the same placeholders',async()=>{
- const files=['src/main.js','src/topology.js','src/cable-discovery.js','shared/topology-svg.mjs','src/sites-file.js','src/setup.js','electron/main.cjs','src/cable-discovery.js','shared/topology-svg.mjs'];const missing=[];
+ const files=['src/main.js','src/topology.js','src/cable-discovery.js','shared/topology-svg.mjs','electron/ssh-hosts.cjs','src/sites-file.js','src/setup.js','electron/main.cjs','src/cable-discovery.js','shared/topology-svg.mjs'];const missing=[];
  for(const file of files){const source=await fs.readFile(path.join(root,file),'utf8');for(const match of source.matchAll(/\btr\('((?:[^'\\\n]|\\.)*)'/g)){const key=match[1].replace(/\\(.)/g,'$1');if(!Object.hasOwn(thai,key))missing.push(file+': '+key);}}
  for(const snippet of require('../shared/workflows.json').snippets.filter(s=>s.id.startsWith('builtin-')))if(!Object.hasOwn(thai,snippet.description))missing.push('shared/workflows.json: '+snippet.description);
  for(const type of (await import('../shared/topology.mjs')).deviceTypes)if(!Object.hasOwn(thai,type.label))missing.push('deviceTypes: '+type.label);

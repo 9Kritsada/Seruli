@@ -4,6 +4,8 @@ const fs = require('node:fs/promises');
 const crypto = require('node:crypto');
 const { SerialPort } = require('serialport');
 const { Client } = require('ssh2');
+const { sshCompatibilityFailure, selectedLegacyAlgorithms } = require('./ssh-compatibility.cjs');
+const { hostTarget, preferredHostKeys, inspectHostKey, checkCurrent, saveVerifiedHost, savedLegacy, hostPrompt, listKnownHosts } = require('./ssh-hosts.cjs');
 const { validateSites, serialOptions, validateSettings, validateSnippets } = require('./model.cjs');
 const { Archive } = require('./archive.cjs');
 const { CommandRunner, promptAtEnd } = require('./command-runner.cjs');
@@ -230,6 +232,16 @@ app.whenReady().then(async () => {
   handler('serial-profile:save',async input=>{const clean=validateSerialProfile(input);if(!clean.id)clean.id=crypto.randomUUID();await saveStore(current=>{const profiles=current.serialProfiles||[],exists=profiles.some(p=>p.id===clean.id);if(!exists&&profiles.length>=200)throw new Error('Maximum 200 serial profiles.');return {...current,serialProfiles:exists?profiles.map(p=>p.id===clean.id?clean:p):[...profiles,clean]};});return store.serialProfiles;});
   handler('serial-profile:delete',async id=>{await saveStore(current=>({...current,serialProfiles:(current.serialProfiles||[]).filter(p=>p.id!==id)}));return store.serialProfiles;});
   handler('serial:break',async id=>{const s=sessions.get(id);if(!s?.port?.isOpen)throw new Error('Connect to a serial console first.');if(s.task||s.topologyJob)throw new Error('Wait for the command task to finish.');const set=value=>new Promise((resolve,reject)=>s.port.set({brk:value},error=>error?reject(error):resolve()));try{await set(true);await new Promise(resolve=>setTimeout(resolve,250));}finally{if(s.port.isOpen)await set(false);}});
+  handler('ssh:known-hosts', () => listKnownHosts(store));
+  handler('ssh:reset-legacy', async (id, fingerprint) => {
+    await saveStore(current => {
+      if (typeof id !== 'string' || !Object.hasOwn(current.sshLegacy || {}, id)
+          || current.sshLegacy[id].fingerprint !== fingerprint) throw new Error('Reopen Known hosts to refresh this entry.');
+      const sshLegacy = { ...current.sshLegacy };
+      delete sshLegacy[id];
+      return { ...current, sshLegacy };
+    });
+  });
   async function connectNative(input,reuseId){
     if(sessions.size+connectingCount>=16)throw new Error('Maximum 16 sessions.');
     connectingCount++;let attemptId,token;
@@ -237,7 +249,7 @@ app.whenReady().then(async () => {
     const config={...input},id=reuseId||crypto.randomUUID();attemptId=id;token={cancelled:false};attempts.set(id,token);
     let fromVault=false;
     if(config.type==='ssh'&&config.credentialId){const resolved=await vault.resolve(config.credentialId);config.username=resolved.username;config.password=resolved.password;config.keyPath=resolved.keyPath;fromVault=true;}
-    if(token.cancelled)throw new Error('Connection cancelled.');const recipe={...config};if(fromVault){delete recipe.password;delete recipe.keyPath;}recipes.set(id,recipe);
+    if(token.cancelled)throw new Error('Connection cancelled.');const recipe={...config,sshCompatibility:reuseId?new Set(recipes.get(id)?.sshCompatibility):new Set()};if(fromVault){delete recipe.password;delete recipe.keyPath;}recipes.set(id,recipe);
     while(recipes.size>64){const oldest=[...recipes.keys()].find(key=>!sessions.has(key)&&key!==id);if(!oldest)break;recipes.delete(oldest);}
     if (config.type === 'serial') {
       const available=await SerialPort.list(),portInfo=selectSerialPort(config,available);config.path=portInfo.path;config.serialNumber=portInfo.serialNumber||config.serialNumber||'';config.vendorId=portInfo.vendorId||'';config.productId=portInfo.productId||'';recipes.set(id,{...config});
@@ -253,39 +265,208 @@ app.whenReady().then(async () => {
     if (config.type !== 'ssh') throw new Error('Unsupported connection.');
     const host = validateSites([{ name: 'connection', hosts: [config] }])[0].hosts[0];
     if (!host.username) throw new Error('SSH username is required.');
-    const client = new Client(); const session = { client };await beginLog(id,session,config);if(token.cancelled){await session.log?.finish();throw new Error('Connection cancelled.');}sessions.set(id,session);
     const key = `${host.address}:${host.port}`;
-    const options = { host: host.address, port: host.port, username: host.username, readyTimeout: 20000, keepaliveInterval: 15000, keepaliveCountMax: 3,
-      hostVerifier: (rawKey, verify) => {
-        const fingerprint = 'SHA256:' + crypto.createHash('sha256').update(rawKey).digest('base64').replace(/=+$/, '');
-        if (store.knownHosts[key] === fingerprint) { verify(true); return; }
-        if (store.knownHosts[key]) { session.retryable=false;emit({ id, type: 'error', message: 'Host key changed. Connection blocked. Verify the device and remove its entry in workspace.json only after independent confirmation.' }); verify(false); return; }
-        dialog.showMessageBox(win, { type: 'warning', message: preferences.tr('Trust SSH host {host}?',{host:key}), detail: preferences.tr('Verify this fingerprint with the device administrator:')+`\n\n${fingerprint}`, buttons: [preferences.tr('Cancel'), preferences.tr('Trust and connect')], defaultId: 0, cancelId: 0 }).then(async result => {
-          if (result.response !== 1 || sessions.get(id)!==session) { session.retryable=false;verify(false); return; }
-          try { await saveStore(current => ({ ...current, knownHosts: { ...current.knownHosts, [key]: fingerprint } })); verify(true); } catch { verify(false); }
-        }).catch(() => verify(false));
-      }
+    const options = {
+      host: host.address, port: host.port, username: host.username,
+      readyTimeout: 20000, keepaliveInterval: 15000, keepaliveCountMax: 3,
+    };
+    if (config.keyPath) {
+      if (!fromVault && !selectedKeys.has(config.keyPath)) throw new Error('Choose the private key using Browse first.');
+      options.privateKey = await fs.readFile(config.keyPath);
+      if (config.password) options.passphrase = config.password;
+    } else {
+      options.password = String(config.password || '');
+    }
+
+    const session = {};
+    await beginLog(id, session, config);
+    if (token.cancelled) {
+      await session.log?.finish();
+      throw new Error('Connection cancelled.');
+    }
+    sessions.set(id, session);
+    // This approval set stays in the native process and is tied to this session's reconnect recipe.
+    const approved = recipe.sshCompatibility;
+    const algorithms = {};
+    const target = hostTarget(key, session.context);
+    const remembered = savedLegacy(store, target);
+    const reused = new Set(), remember = new Set();
+    // This decision is valid for this attempt only, never for a later Reconnect.
+    let acceptedKey;
+    const fail = (message, retryable = false) => {
+      session.retryable = retryable;
+      emit({ id, type: 'error', message });
+      close(id, 'remote', session);
+    };
+    const startClient = () => {
+      const client = new Client();
+      session.client = client;
+      const isCurrent = () => sessions.get(id) === session && session.client === client;
+      let authenticated = false;
+      let reviewing = false;
+      let handshake;
+      client.once('handshake', details => { handshake = details; });
+
+      client.on('error', async error => {
+        if (!isCurrent()) return;
+        // The server or ssh2 may time out while the user compares fingerprints.
+        // Hold the tab open and check the exact reviewed key on a fresh transport.
+        if (reviewing && ['client-timeout', 'client-socket'].includes(error.level)) {
+          session.client = undefined;
+          return;
+        }
+        const fallback = !authenticated && sshCompatibilityFailure(error);
+        if (!fallback?.algorithms.length || (Object.hasOwn(algorithms, fallback.category) && !reused.has(fallback.category))) {
+          const retryable = !['handshake', 'client-authentication'].includes(error.level)
+            && !/verification|authentication|handshake failed/i.test(error.message);
+          fail(error.message, retryable);
+          return;
+        }
+
+        // A failed transport closes while the prompt is open. Keep the terminal and log alive.
+        session.client = undefined;
+        try {
+          const category = fallback.category;
+          const cached = remembered && remembered === savedLegacy(store, target)
+            ? fallback.algorithms.filter(name => remembered.algorithms[category]?.includes(name)) : [];
+          // Only try a previously approved algorithm after the modern offer fails.
+          // If that exact algorithm no longer works, ask before trying others.
+          if (cached.length && !reused.has(category)) {
+            reused.add(category);
+            algorithms[category] = { append: cached };
+          } else {
+            reused.delete(category);
+            algorithms[category] = { append: fallback.algorithms };
+          }
+          if (!reused.has(category) && !approved.has(category)) {
+            const result = await dialog.showMessageBox(win, {
+              type: 'warning',
+              message: preferences.tr('Use legacy SSH {label} for {host}?',{label:preferences.tr(fallback.label),host:key}),
+              detail: preferences.tr('The usual settings could not negotiate {label}. Older algorithms can offer weaker protection. Continue only if you trust this device and expect its SSH setup to require compatibility.',{label:preferences.tr(fallback.label)})+`\n\n${fallback.algorithms.join(', ')}`,
+              buttons: [preferences.tr('Cancel'), preferences.tr('Retry with legacy SSH')], defaultId: 0, cancelId: 0,
+              checkboxLabel: preferences.tr('Remember this setting for this device after login'), checkboxChecked: false,
+            });
+            if (sessions.get(id) !== session) return;
+            if (result.response !== 1) {
+              fail(preferences.tr('{error}. Legacy SSH retry cancelled.',{error:error.message}));
+              return;
+            }
+            approved.add(category);
+            if (result.checkboxChecked) remember.add(category);
+          }
+          emit({ id, type: 'notice', message: preferences.tr('Retrying with legacy SSH {label}…',{label:preferences.tr(fallback.label)}) });
+          startClient();
+        } catch (retryError) {
+          if (sessions.get(id) === session) fail(retryError.message);
+        }
+      });
+      client.on('close', () => {
+        if (!isCurrent()) return;
+        if (reviewing) session.client = undefined;
+        else close(id, 'remote', session);
+      });
+      client.on('ready', async () => {
+        if (!isCurrent()) return;
+        authenticated = true;
+        if (!acceptedKey) { fail('Missing SSH host key verification.'); return; }
+        const persistCategories = new Set(remember);
+        if (remembered?.fingerprint === acceptedKey.fingerprint && remembered === savedLegacy(store, target)) {
+          for (const category of reused) persistCategories.add(category);
+        }
+        if (acceptedKey.pins[acceptedKey.keyType] !== acceptedKey.fingerprint || remember.size) {
+          const selected = selectedLegacyAlgorithms(handshake, persistCategories);
+          try {
+            await saveStore(current => {
+              if (!isCurrent()) throw new Error('Connection cancelled.');
+              return saveVerifiedHost(current, acceptedKey, selected);
+            });
+            if (!isCurrent()) return;
+            if (acceptedKey.action === 'replace') emit({ id, type: 'notice', message: 'SSH host key updated.' });
+          } catch (error) {
+            if (isCurrent()) fail(error.message);
+            return;
+          }
+        }
+        client.shell({ term: 'xterm-256color', cols: config.cols || 100, rows: config.rows || 30 }, (error, stream) => {
+          if (!isCurrent()) { stream?.close(); return; }
+          if (error) { fail(error.message); return; }
+          session.stream = stream;
+          emit({ id, type: 'ready' });
+          const visitedSite = store.sites.find(site => site.id === session.context.siteId);
+          if (visitedSite) topology.visit(visitedSite, session.context.hostId, session.context.address)
+            .catch(error => emit({ id, type: 'topology-error', message: error.message }));
+          stream.on('data', data => receiveData(id, data, session));
+          stream.stderr.on('data', data => receiveData(id, data, session));
+          stream.on('close', () => close(id, 'remote', session));
+        });
+      });
+
+      const hostAlgorithms = preferredHostKeys(store.knownHosts, target);
+      client.connect({
+        ...options,
+        algorithms: { ...algorithms, serverHostKey: hostAlgorithms.concat(algorithms.serverHostKey?.append || []) },
+        hostVerifier: (rawKey, verify) => {
+          if (!isCurrent()) { verify(false); return; }
+          // ssh2 treats any non-undefined return value (even a Promise) as a
+          // synchronous decision. Always use its callback for async approval.
+          const authorize = async () => {
+            const review = inspectHostKey(store.knownHosts, target, rawKey);
+            if (acceptedKey) {
+              if (review.fingerprint !== acceptedKey.fingerprint || review.keyType !== acceptedKey.keyType) {
+                throw new Error('SSH host key changed again during verification. Reconnect to review the device.');
+              }
+              checkCurrent(store.knownHosts, acceptedKey);
+            } else {
+              const legacyWarning = reused.size && (remembered?.fingerprint !== review.fingerprint || remembered !== savedLegacy(store, target))
+                ? 'This key has no saved approval for the weaker SSH settings used here. Continuing allows them for this connection only.' : '';
+              if (review.action === 'match' && !legacyWarning) {
+                acceptedKey = review;
+                verify(true);
+                return;
+              }
+              reviewing = true;
+              const { response } = await dialog.showMessageBox(win, hostPrompt(review, session.context, legacyWarning && preferences.tr(legacyWarning), (text, values) => preferences.tr(text, values)));
+              reviewing = false;
+              if (sessions.get(id) !== session) return;
+              if (response !== 1) throw new Error('SSH connection cancelled. No host key was saved.');
+              if (recipes.get(id) !== recipe) throw new Error('Connection details expired. Start a new connection.');
+              checkCurrent(store.knownHosts, review);
+            }
+            acceptedKey ??= review;
+            if (isCurrent()) verify(true);
+            else if (!session.client) startClient();
+          };
+          authorize().catch(error => {
+            if (sessions.get(id) !== session) return;
+            fail(error.message);
+            if (session.client === client) verify(false);
+          });
+        },
+      });
     };
     try {
-      if (config.keyPath) { if (!fromVault&&!selectedKeys.has(config.keyPath)) throw new Error('Choose the private key using Browse first.'); options.privateKey = await fs.readFile(config.keyPath); if (config.password) options.passphrase = config.password; }
-      else options.password = String(config.password || '');
-      client.on('error', error => {if(sessions.get(id)!==session)return;if(error.level==='client-authentication'||/verification|authentication|handshake failed/i.test(error.message))session.retryable=false;emit({ id, type: 'error', message: error.message }); close(id); });
-      client.on('close',()=>close(id,'remote',session));
-      client.on('ready', () => client.shell({ term: 'xterm-256color', cols: config.cols || 100, rows: config.rows || 30 }, (error, stream) => {
-        if (sessions.get(id)!==session) { stream?.close(); return; }
-        if (error) {session.retryable=false;emit({ id, type: 'error', message: error.message }); close(id); return; }
-        session.stream = stream; emit({ id, type: 'ready' });
-        const visitedSite=store.sites.find(v=>v.id===session.context.siteId);if(visitedSite)topology.visit(visitedSite,session.context.hostId,session.context.address).catch(e=>emit({id,type:'topology-error',message:e.message}));
-        stream.on('data', data => receiveData(id,data,session));
-        stream.stderr.on('data', data => receiveData(id,data,session));
-        stream.on('close',()=>close(id,'remote',session));
-      }));
-      client.connect(options); return { id,context:session.context,logId:session.log?.id||null };
-    } catch (error) { close(id); throw error; }
+      startClient();
+      return { id, context: session.context, logId: session.log?.id || null };
+    } catch (error) {
+      close(id, 'remote', session);
+      throw error;
+    }
   }finally{if(attempts.get(attemptId)===token)attempts.delete(attemptId);connectingCount--;}
   }
   handler('session:connect',input=>connectNative(input));
-  handler('session:reconnect',async id=>{if(sessions.has(id)||reconnecting.has(id))throw new Error('This session is already connected or reconnecting.');const recipe=recipes.get(id);if(!recipe)throw new Error('Connection details expired. Open a new connection.');reconnecting.add(id);try{await closingSessions.get(id);return await connectNative(recipe,id);}finally{reconnecting.delete(id);}});
+  handler('session:reconnect', async id => {
+    if (sessions.has(id) || reconnecting.has(id)) throw new Error('This session is already connected or reconnecting.');
+    const recipe = recipes.get(id);
+    if (!recipe) throw new Error('Connection details expired. Open a new connection.');
+    reconnecting.add(id);
+    try {
+      await closingSessions.get(id);
+      if (recipes.get(id) !== recipe) throw new Error('Connection details expired. Open a new connection.');
+      return await connectNative(recipe, id);
+    } finally {
+      reconnecting.delete(id);
+    }
+  });
   handler('session:forget',async id=>{if(attempts.has(id))attempts.get(id).cancelled=true;recipes.delete(id);return close(id,'manual');});
   handler('session:write', (id, data) => { if (typeof data !== 'string' || data.length > 65536) throw new Error('Input too large.'); const s=sessions.get(id);if(!s)throw new Error('Session is disconnected.');if(s.task||s.topologyJob)throw new Error('A command task is running. Wait or cancel it before typing.');s.prompt=null;return writeSession(s,data); });
   handler('session:resize', (id, cols, rows) => { if (!Number.isInteger(cols) || !Number.isInteger(rows) || cols < 1 || rows < 1 || cols > 1000 || rows > 1000) return; sessions.get(id)?.stream?.setWindow(rows, cols, 0, 0); });

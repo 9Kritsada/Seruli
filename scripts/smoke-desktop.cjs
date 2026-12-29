@@ -1,7 +1,7 @@
 // Real Electron + local SSH server. Never touches the user's normal workspace.
-const { _electron: electron } = require('@playwright/test');
-const { Server } = require('ssh2');
-const { generateKeyPairSync } = require('node:crypto');
+const { _electron: electron, expect } = require('@playwright/test');
+const { Server, utils } = require('ssh2');
+const { createHash, generateKeyPairSync } = require('node:crypto');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
@@ -9,11 +9,18 @@ const assert = require('node:assert/strict');
 (async () => {
   const profile = await fs.mkdtemp(path.join(os.tmpdir(), 'seruli-smoke-'));await fs.writeFile(path.join(profile,'preferences.json'),JSON.stringify({version:1,language:'en',setupComplete:true}));
   const key = () => generateKeyPairSync('rsa', {modulusLength:2048, privateKeyEncoding:{type:'pkcs1',format:'pem'}, publicKeyEncoding:{type:'pkcs1',format:'pem'}}).privateKey;
-  let app, server, sshPort;
+  let app, server, sshPort, authRequests=0, lastClient;
+  const fingerprint = privateKey => 'SHA256:' + createHash('sha256')
+    .update(utils.parseKey(privateKey).getPublicSSH()).digest('base64').replace(/=+$/, '');
   async function startServer(hostKey, port=0) {
-    const s = new Server({hostKeys:[hostKey]}, client => {
+    const s = new Server({hostKeys:[hostKey].flat()}, client => {
+      lastClient = client;
       client.on('error',()=>{});
-      client.on('authentication', ctx => ctx.username==='admin' && ctx.password==='local-test-only' ? ctx.accept() : ctx.reject());
+      client.on('authentication', ctx => {
+        authRequests++;
+        if (ctx.username==='admin' && ctx.password==='local-test-only') ctx.accept();
+        else ctx.reject();
+      });
       client.on('ready', () => client.on('session', accept => {
         const session=accept();session.on('pty',accept=>accept());session.on('window-change',accept=>accept?.());
         session.on('shell',accept=>{const stream=accept();stream.write('Local SSH test ready\r\nGi1/0/1 10.0.0.1 up\r\nVlan20 192.168.20.1 down\r\nSwitch>');stream.on('data',data=>stream.write('echo: '+data));});
@@ -46,7 +53,7 @@ const assert = require('node:assert/strict');
       await page.locator('dialog').waitFor({state:'hidden'});
     }
     const group=page.locator('.device-group').filter({has:page.getByRole('heading',{name:'Building A',exact:true})});
-    await page.getByRole('button',{name:'Reorder Edge firewall',exact:true}).dragTo(group.locator('.group-heading'));
+    await page.getByRole('button',{name:'Reorder Edge firewall',exact:true}).dragTo(group.locator('.group-heading'),{steps:8});
     await group.locator('[data-device-row="edge"]').waitFor();
     const organized=(await page.evaluate(()=>window.seruli.load())).sites[0];
     assert.deepEqual(organized.groups.map(g=>g.name),['Building A','Library']);
@@ -98,18 +105,105 @@ const assert = require('node:assert/strict');
     await page.waitForFunction(id=>window.testEvents.some(e=>e.id===id&&e.type==='ready'),second.id);
     await page.evaluate(id=>window.seruli.disconnect(id),second.id);
     assert.equal(await app.evaluate(()=>global.trustPrompts),1);
-    await new Promise(resolve=>server.close(resolve));
-    server=await startServer(key(),sshPort);
-    const changed=await page.evaluate(config=>window.seruli.connect(config),config);
-    await page.waitForFunction(id=>window.testEvents.some(e=>e.id===id&&e.type==='error'&&e.message.includes('Host key changed')),changed.id);
-    const data=await fs.readFile(path.join(profile,'workspace.json'),'utf8');assert.ok(!data.includes('local-test-only'));assert.equal(Object.keys(JSON.parse(data).knownHosts).length,1);assert.equal(JSON.parse(data).settings.theme,'ocean');
+    const stored=async()=>JSON.parse(await fs.readFile(path.join(profile,'workspace.json'),'utf8'));
+    const endpoint=`127.0.0.1:${sshPort}`;
+    const savedPin=async()=>(await stored()).knownHosts[endpoint].quick['ssh-rsa'];
+    const savedFingerprint=await savedPin();
+    const authBeforeReview=authRequests;
+    assert.ok(authBeforeReview>0);
+    const connectButton=page.getByRole('button',{name:'Reconnect',exact:true});
+    await app.evaluate(({dialog})=>{
+      global.hostPrompts=[];
+      global.nextDecision=0;
+      dialog.showMessageBox=async (_parent,options)=>{
+        global.hostPrompts.push(options);
+        if(global.nextDecision==='hold')return new Promise(resolve=>{ global.respond=resolve; });
+        return {response:global.nextDecision};
+      };
+    });
+    const decide=value=>app.evaluate((_,v)=>{global.nextDecision=v;},value);
+    const prompts=()=>app.evaluate(()=>global.hostPrompts);
+    const replaceServer=async privateKey=>{
+      await new Promise(resolve=>server.close(resolve));
+      server=await startServer(privateKey,sshPort);
+    };
+    const firstReplacement=key();
+    await replaceServer(firstReplacement);
+    await connectButton.click();
+    await page.waitForFunction(id=>window.testEvents.filter(e=>e.id===id&&e.type==='closed').length===2,id);
+    const [prompt]=await prompts();
+    assert.deepEqual(prompt.buttons,['Cancel','Replace and connect']);
+    assert.equal(prompt.defaultId,0);
+    assert.ok(prompt.detail.includes(savedFingerprint)&&prompt.detail.includes(fingerprint(firstReplacement)));
+    assert.equal(await savedPin(),savedFingerprint);
+    assert.equal(authRequests,authBeforeReview);
+
+    // Transport expires during review. A fresh socket must prove the exact reviewed key.
+    const finalReplacement=key();
+    await decide('hold');
+    await connectButton.click();
+    await expect.poll(()=>app.evaluate(()=>Boolean(global.respond))).toBe(true);
+    lastClient._sock.destroy();
+    await replaceServer(finalReplacement);
+    await app.evaluate(()=>{global.respond({response:1});});
+    await page.waitForFunction(id=>window.testEvents.some(e=>e.id===id&&e.type==='error'&&e.message.includes('changed again')),id);
+    assert.equal(await savedPin(),savedFingerprint);
+    assert.equal(authRequests,authBeforeReview);
+
+    // Approving the key alone cannot persist it if the SSH login fails.
+    await decide(1);
+    const bad=await page.evaluate(config=>window.seruli.connect({...config,password:'wrong'}),config);
+    await page.waitForFunction(id=>window.testEvents.some(e=>e.id===id&&e.type==='closed'&&!e.retryable),bad.id);
+    assert.ok(authRequests>authBeforeReview);
+    assert.equal(await savedPin(),savedFingerprint);
+    const beforeSuccess=authRequests;
+    await connectButton.click();
+    await page.waitForFunction(id=>window.testEvents.filter(e=>e.id===id&&e.type==='ready').length===2,id);
+    const data=await fs.readFile(path.join(profile,'workspace.json'),'utf8');
+    assert.ok(authRequests>beforeSuccess);
+    assert.ok(!data.includes('local-test-only'));
+    assert.equal(await savedPin(),fingerprint(finalReplacement));
+    assert.equal(JSON.parse(data).settings.theme,'ocean');
     assert.deepEqual(JSON.parse(data).sites[0],organized);
+    await page.evaluate(id=>window.seruli.disconnect(id),id);
+    const connectAndClose=async options=>{
+      const result=await page.evaluate(c=>window.seruli.connect(c),{...config,...options});
+      await page.waitForFunction(id=>window.testEvents.some(e=>e.id===id&&e.type==='ready'),result.id);
+      await page.evaluate(id=>window.seruli.disconnect(id),result.id);
+    };
+    const ecKey=utils.generateKeyPairSync('ecdsa',{bits:256}).private;
+    const reviewed=(await prompts()).length;
+    await replaceServer([ecKey,finalReplacement]);
+    await connectAndClose({});
+    assert.equal((await prompts()).length,reviewed,'Prefer known RSA even when ECDSA is offered');
+    await replaceServer(ecKey);
+    await connectAndClose({});
+    assert.equal((await prompts()).at(-1).buttons[1],'Add and connect');
+    await connectAndClose({siteId:'hq'});
+    await replaceServer(firstReplacement);
+    await connectAndClose({siteId:'lab'});
+    const pins=(await stored()).knownHosts[endpoint];
+    assert.deepEqual(pins.quick,{'ssh-rsa':fingerprint(finalReplacement),'ecdsa-sha2-nistp256':fingerprint(ecKey)});
+    assert.equal(pins['site:hq']['ecdsa-sha2-nistp256'],fingerprint(ecKey));
+    assert.equal(pins['site:lab']['ssh-rsa'],fingerprint(firstReplacement));
+    await page.getByRole('button',{name:'Workspace',exact:true}).click();
+    await page.getByRole('button',{name:'Connection profiles',exact:true}).click();
+    await page.getByRole('button',{name:'Known hosts',exact:true}).click();
+    await expect(page.locator('.known-hosts code')).toHaveCount(4);
+    await page.getByRole('searchbox',{name:'Search known hosts'}).fill('Network lab');
+    await expect(page.locator('.known-hosts code')).toHaveText(fingerprint(firstReplacement));
+    await page.screenshot({path:'/private/tmp/seruli-known-hosts.png'});
     assert.deepEqual(errors,[]);
     await app.close();app=null;
     app=await electron.launch({executablePath:process.env.SERULI_EXECUTABLE || undefined,args:[...(process.env.SERULI_EXECUTABLE?[]:[path.resolve(__dirname,'..')]),`--user-data-dir=${profile}`],env});
     const reopened=await app.firstWindow();await reopened.waitForSelector('.site-card');
     assert.deepEqual((await reopened.evaluate(()=>window.seruli.load())).sites[0],organized);
-    console.log('PASS: native Electron bridge, drag order, building groups, export/import/reload persistence, serial enumeration, real SSH shell/input/resize/disconnect, host trust/reconnect, changed-key rejection, credentials excluded.');
+    await app.evaluate(({dialog})=>{global.unexpectedPrompts=0;dialog.showMessageBox=async()=>{global.unexpectedPrompts++;return {response:0};};});
+    await reopened.evaluate(()=>{window.testEvents=[];window.seruli.onEvent(e=>window.testEvents.push(e));});
+    const restored=await reopened.evaluate(c=>window.seruli.connect({...c,siteId:'lab'}),config);
+    await reopened.waitForFunction(id=>window.testEvents.some(e=>e.id===id&&e.type==='ready'),restored.id);
+    assert.equal(await app.evaluate(()=>global.unexpectedPrompts),0);
+    console.log('PASS: Electron bridge, inventory and UI, real SSH, native host prompts, cancellation, expired review, verified replacement after login, per-site and per-type trust, Known hosts search, restart without reapproval, credentials excluded.');
     console.log('Preview: /private/tmp/seruli-desktop.png');
   } finally {
     if(app)await app.close();if(server)await new Promise(resolve=>server.close(resolve));
