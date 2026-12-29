@@ -1,3 +1,4 @@
+import {readFileSync} from 'node:fs';
 import { test, expect } from '@playwright/test';
 test('changing language updates an open terminal in both directions without dropping it', async ({ page }) => {
   const errors = [];
@@ -32,3 +33,5 @@ test('changing language updates an open terminal in both directions without drop
   await expectThai();
   expect(errors).toEqual([]);
 });
+
+test('release notes open from the version number and from About, with the newest version expanded',async({page})=>{await page.goto('/');await expect(page.locator('dialog')).not.toBeVisible();await page.locator('.version-button').click();await expect(page.getByRole('heading',{name:'Release notes'})).toBeVisible();await expect(page.locator('.release[open]')).toHaveCount(1);await expect(page.locator('.release').first()).toContainText('v'+JSON.parse(readFileSync('package.json','utf8')).version);await page.getByRole('button',{name:'Got it'}).click();await page.locator('[data-action="help"]').first().click();await page.locator('dialog').getByRole('button',{name:'Release notes'}).click();await expect(page.locator('.release').first()).toBeVisible();});

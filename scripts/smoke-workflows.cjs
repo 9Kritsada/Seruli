@@ -1,9 +1,10 @@
+const sshPromptHelper=require('./ssh-prompt-helper.cjs');
 const {_electron:electron,expect}=require('@playwright/test');
 const {Server}=require('ssh2');
 const {generateKeyPairSync}=require('node:crypto');
 const fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path'),assert=require('node:assert/strict');
 (async()=>{
- const profile=await fs.mkdtemp(path.join(os.tmpdir(),'seruli-workflows-'));await fs.writeFile(path.join(profile,'preferences.json'),JSON.stringify({version:1,language:'en',setupComplete:true}));let app,server,revision=1;const commands=[];
+ const profile=await fs.mkdtemp(path.join(os.tmpdir(),'seruli-workflows-'));await fs.writeFile(path.join(profile,'preferences.json'),JSON.stringify({version:1,language:'en',setupComplete:true,lastSeenVersion:require('../package.json').version}));let app,server,revision=1;const commands=[];
  const key=generateKeyPairSync('rsa',{modulusLength:2048,privateKeyEncoding:{type:'pkcs1',format:'pem'},publicKeyEncoding:{type:'pkcs1',format:'pem'}}).privateKey;
  try{
   server=new Server({hostKeys:[key]},client=>{
@@ -18,7 +19,7 @@ const fs=require('node:fs/promises'),os=require('node:os'),path=require('node:pa
   });await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const port=server.address().port;
   const env={...process.env};delete env.ELECTRON_RUN_AS_NODE;
   const launch=()=>electron.launch({executablePath:process.env.SERULI_EXECUTABLE||undefined,args:[...(process.env.SERULI_EXECUTABLE?[]:[path.resolve(__dirname,'..')]),`--user-data-dir=${profile}`],env});
-  app=await launch();let page=await app.firstWindow();await page.waitForSelector('h1');const errors=[];page.on('pageerror',e=>errors.push(e.message));await app.evaluate(({dialog})=>{dialog.showMessageBox=async()=>({response:1});});
+  app=await launch();let page=await app.firstWindow();await page.waitForSelector('h1');const errors=[];page.on('pageerror',e=>errors.push(e.message));await sshPromptHelper(app,page);
   await page.evaluate(port=>window.seruli.save([{id:'lab',name:'Engineering lab',hosts:[{id:'sw',name:'Lab switch',address:'127.0.0.1',port,username:'admin',role:'Switch'}]}]),port);await page.reload();await page.locator('.site-card-main').click();await page.getByRole('button',{name:'Connect',exact:true}).click();await page.getByLabel('Password',{exact:true}).fill('not-in-log');await page.locator('dialog').getByRole('button',{name:'Connect',exact:true}).click();await expect(page.locator('.terminal-status')).toHaveText('connected');await expect(page.locator('.terminal-mount .xterm-rows')).toContainText('Lab-SW#');await expect(page.getByText('Auto log on',{exact:true})).toBeVisible();
   await page.getByRole('button',{name:'Snippets',exact:true}).click();await page.getByLabel('Snippet',{exact:true}).selectOption('builtin-ios-interfaces');assert.equal(commands.length,0);await page.getByRole('button',{name:'Send commands',exact:true}).click();await expect(page.locator('dialog')).not.toBeVisible();assert.deepEqual(commands,['show interfaces status']);
   await page.getByRole('button',{name:'Select all terminal output',exact:true}).click();await page.getByRole('button',{name:'Copy terminal selection',exact:true}).click();assert((await app.evaluate(({clipboard})=>clipboard.readText())).includes('Gi1/0/1 connected'));await app.evaluate(({clipboard})=>clipboard.writeText('sentinel'));await page.getByRole('button',{name:'Select all terminal output',exact:true}).click();await page.locator('.xterm-helper-textarea').press('Meta+C');await expect.poll(()=>app.evaluate(({clipboard})=>clipboard.readText())).toContain('Gi1/0/1 connected');assert.deepEqual(commands,['show interfaces status']);

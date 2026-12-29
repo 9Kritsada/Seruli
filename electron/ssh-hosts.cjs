@@ -77,28 +77,17 @@ function saveVerifiedHost(store, review, algorithms) {
   return next;
 }
 
-// The caller passes the app's translator; without one the English text is used.
-const english = (text, values = {}) => text.replace(/\{(\w+)\}/g, (match, name) => name in values ? values[name] : match);
-
-function hostPrompt(review, context, legacyWarning = '', tr = english) {
+// Plain data for the in-app dialog, which words and translates it.
+function hostPrompt(review, context, legacyWarning = '') {
   const { target: { endpoint }, action, keyType, fingerprint, pins } = review;
-  const values = { endpoint };
-  const [message, confirm] = action === 'trust' ? [tr('Trust SSH host {endpoint}?', values), tr('Trust and connect')]
-    : action === 'add' ? [tr('New SSH key type for {endpoint}', values), tr('Add and connect')]
-      : action === 'replace' ? [tr('SSH host key changed for {endpoint}', values), tr('Replace and connect')]
-        : [tr('Use legacy SSH for {endpoint}?', values), tr('Allow once and connect')];
-  const saved = Object.entries(pins)
-    .filter(([type]) => action !== 'replace' || type === keyType || type === 'unknown')
-    .map(([type, pin]) => `${tr('Saved fingerprint')}${type === 'unknown' ? '' : ' · ' + type}\n${pin}`);
-  const detail = [
-    [context.siteName, context.deviceName].join(' · ').replace(/[\r\n]/g, ' '),
-    action === 'replace' && tr('This may be a different device or an intercepted connection.'),
-    legacyWarning,
-    ...saved,
-    `${tr('Presented fingerprint')} · ${keyType}\n${fingerprint}`,
-    tr('Verify the presented fingerprint with the device administrator or console before continuing. Cancel if unsure.'),
-  ].filter(Boolean).join('\n\n');
-  return { type: 'warning', message, detail, buttons: [tr('Cancel'), confirm], defaultId: 0, cancelId: 0 };
+  return {
+    action, endpoint, keyType, presented: fingerprint,
+    site: context.siteName || '', device: context.deviceName || '',
+    saved: Object.entries(pins)
+      .filter(([type]) => action !== 'replace' || type === keyType || type === 'unknown')
+      .map(([type, pin]) => ({ type, fingerprint: pin })),
+    warning: legacyWarning,
+  };
 }
 
 function listKnownHosts({ knownHosts, sites, sshLegacy }) {
@@ -106,7 +95,7 @@ function listKnownHosts({ knownHosts, sites, sshLegacy }) {
   const rows = [];
   for (const [endpoint, entry] of Object.entries(knownHosts)) {
     if (typeof entry === 'string') {
-      rows.push({ endpoint, siteName: 'Earlier workspace', keyType: 'Unknown type', fingerprint: entry });
+      rows.push({ endpoint, scope: '', siteName: 'Earlier workspace', keyType: 'Unknown type', fingerprint: entry });
       continue;
     }
     for (const [scope, pins] of Object.entries(entry)) {
@@ -114,7 +103,7 @@ function listKnownHosts({ knownHosts, sites, sshLegacy }) {
       const id = legacyId({ endpoint, scope });
       const legacy = sshLegacy?.[id];
       for (const [keyType, fingerprint] of Object.entries(pins)) {
-        const row = { endpoint, siteName, keyType, fingerprint };
+        const row = { endpoint, scope, siteName, keyType, fingerprint };
         if (legacy?.fingerprint === fingerprint && legacy.keyType === keyType) {
           row.legacyId = id;
           row.legacy = Object.values(legacy.algorithms).flat();
@@ -126,4 +115,28 @@ function listKnownHosts({ knownHosts, sites, sshLegacy }) {
   return rows.sort((a, b) => a.siteName.localeCompare(b.siteName) || a.endpoint.localeCompare(b.endpoint, 'en', { numeric: true }));
 }
 
-module.exports = { hostTarget, preferredHostKeys, inspectHostKey, checkCurrent, saveHostKey, saveVerifiedHost, savedLegacy, hostPrompt, listKnownHosts };
+// Removes one saved key only if it is still the one the user saw. The next connection asks again.
+function forgetHostKey(store, { endpoint, scope, keyType, fingerprint } = {}) {
+  const stale = () => new Error('Reopen Known hosts to refresh this entry.');
+  if (!Object.hasOwn(store.knownHosts, endpoint)) throw stale();
+  const entry = store.knownHosts[endpoint];
+  const knownHosts = { ...store.knownHosts };
+  const sshLegacy = { ...store.sshLegacy };
+  if (typeof entry === 'string') {
+    if (scope || entry !== fingerprint) throw stale();
+    delete knownHosts[endpoint];
+  } else {
+    if (!Object.hasOwn(entry, scope) || entry[scope][keyType] !== fingerprint) throw stale();
+    const pins = { ...entry[scope] };
+    delete pins[keyType];
+    const scopes = { ...entry, [scope]: pins };
+    if (!Object.keys(pins).length) delete scopes[scope];
+    if (Object.keys(scopes).length) knownHosts[endpoint] = scopes;
+    else delete knownHosts[endpoint];
+    const id = legacyId({ endpoint, scope });
+    if (sshLegacy[id]?.fingerprint === fingerprint) delete sshLegacy[id];
+  }
+  return { ...store, knownHosts, sshLegacy };
+}
+
+module.exports = { forgetHostKey, hostTarget, preferredHostKeys, inspectHostKey, checkCurrent, saveHostKey, saveVerifiedHost, savedLegacy, hostPrompt, listKnownHosts };

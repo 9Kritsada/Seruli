@@ -11,6 +11,8 @@ try{await fs.mkdir(chosen,{recursive:true});let page=await launch();const errors
  await page.getByRole('radio',{name:/โฟลเดอร์ที่เลือกเอง/}).check();await page.getByRole('button',{name:'เลือกโฟลเดอร์…'}).click();await page.getByText('จะสร้างโฟลเดอร์ข้อมูล Seruli ใหม่ที่นี่').waitFor();await shot(page,'setup');
  await page.getByRole('button',{name:'เริ่มใช้งาน'}).click();await page.locator('.setup-screen').waitFor({state:'detached'});
  await page.getByRole('heading',{name:'ไซต์ทั้งหมด'}).waitFor();await shot(page,'th-home');
+ // A new user has nothing to catch up on.
+ assert.equal(await page.locator('#modal[open]').count(),0);
  await page.evaluate(()=>window.seruli.saveBackup({label:'first',content:'hostname Core\n',context:{}}));
  await page.evaluate(()=>window.seruli.save([{id:'hq',name:'HQ',hosts:[{id:'core',name:'Core',address:'10.0.0.1'}]}]));
  await page.evaluate(()=>window.seruli.changeTopology('hq',{type:'endpoint',name:'Camera',category:'camera',deviceType:'camera'}));
@@ -28,6 +30,13 @@ try{await fs.mkdir(chosen,{recursive:true});let page=await launch();const errors
  // topology lives with the rest of the work data
  await page.evaluate(()=>window.seruli.load());
  await app.close();app=null;
+ // After an update the notes open once: for a profile with an older version, and one from before the field existed.
+ const prefs=path.join(profile,'preferences.json');
+ for(const older of ['0.12.2',undefined]){
+  const saved=JSON.parse(await fs.readFile(prefs,'utf8'));saved.lastSeenVersion=older;await fs.writeFile(prefs,JSON.stringify(saved));
+  page=await launch();await page.getByRole('heading',{name:'Release notes'}).waitFor();await page.getByRole('button',{name:'Got it'}).click();await app.close();app=null;
+  page=await launch();await page.locator('.version-button').waitFor();await page.waitForTimeout(600);assert.equal(await page.locator('#modal[open]').count(),0);await app.close();app=null;
+ }
  // A missing data folder is never replaced by an empty workspace.
  const moved=folder+' moved';
  const stub=path.join(base,'stub.cjs'),answers=async(choice,pick)=>fs.writeFile(stub,`const {dialog}=require('electron');let n=0;dialog.showMessageBoxSync=()=>n++===0?${choice}:3;dialog.showOpenDialogSync=()=>[${JSON.stringify(pick||'')}];`);

@@ -3,7 +3,10 @@ const invoke = channel => (...args) => ipcRenderer.invoke(channel, ...args);
 contextBridge.exposeInMainWorld('seruli', {
   platform:process.platform,
   chooseDataFolder:invoke('setup:choose-folder'),completeSetup:invoke('setup:complete'),setLanguage:invoke('preferences:language'),
+  releaseNotesPending:invoke('release:pending'),releaseNotesSeen:invoke('release:seen'),
   knownHosts: invoke('ssh:known-hosts'),
+  forgetHost: invoke('ssh:forget-host'), answerSshPrompt: invoke('ssh:prompt-answer'),
+  onSshPrompt: callback => { const listener = (_, message) => callback(message); ipcRenderer.on('ssh:prompt', listener); return () => ipcRenderer.removeListener('ssh:prompt', listener); },
   resetLegacy: invoke('ssh:reset-legacy'),
   inventoryInfo:invoke('inventory:info'),refreshInventory:invoke('inventory:refresh'),chooseSitesFile:invoke('inventory:choose'),useSitesFile:invoke('inventory:use'),useLocalSites:invoke('inventory:local'),openSitesFolder:invoke('inventory:folder'),saveSites:invoke('inventory:save'),
   onSitesChanged:callback=>{const listener=(_,value)=>callback(value);ipcRenderer.on('sites:changed',listener);return ()=>ipcRenderer.removeListener('sites:changed',listener);},

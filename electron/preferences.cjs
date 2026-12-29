@@ -6,7 +6,7 @@ const exists=file=>fs.access(file).then(()=>true,()=>false);
 class Preferences{
  constructor(localDir){this.localDir=localDir;this.file=path.join(localDir,'preferences.json');this.value={version:1,language:'en',setupComplete:false};this.queue=Promise.resolve();}
  async init(systemLocale='en'){
-  try{const saved=JSON.parse(await fs.readFile(this.file,'utf8'));if(saved.version===1){this.value={version:1,language:LANGUAGES.includes(saved.language)?saved.language:'en',setupComplete:saved.setupComplete===true};return this.value;}}
+  try{const saved=JSON.parse(await fs.readFile(this.file,'utf8'));if(saved.version===1){this.value={version:1,language:LANGUAGES.includes(saved.language)?saved.language:'en',setupComplete:saved.setupComplete===true,...(typeof saved.lastSeenVersion==='string'?{lastSeenVersion:saved.lastSeenVersion}:{})};return this.value;}}
   catch(error){if(error.code!=='ENOENT'&&!(error instanceof SyntaxError))throw error;}
   // Anyone who already has a workspace is upgrading: skip Setup and keep the English interface.
   const upgrading=await exists(path.join(this.localDir,'workspace.json'))||await exists(path.join(this.localDir,'storage-location.json'));

@@ -1,9 +1,9 @@
-const {_electron:electron,expect}=require('@playwright/test');const {Server}=require('ssh2');const {generateKeyPairSync}=require('node:crypto');const fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path'),assert=require('node:assert/strict');
-(async()=>{const profile=await fs.mkdtemp(path.join(os.tmpdir(),'seruli-connections-'));await fs.writeFile(path.join(profile,'preferences.json'),JSON.stringify({version:1,language:'en',setupComplete:true}));let app,server;const secret='seruli-native-vault-test-only',clients=[],writes=[];let attempts=0;
+const {_electron:electron,expect}=require('@playwright/test');const {Server}=require('ssh2');const {generateKeyPairSync}=require('node:crypto');const fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path'),assert=require('node:assert/strict');const sshPromptHelper=require('./ssh-prompt-helper.cjs');
+(async()=>{const profile=await fs.mkdtemp(path.join(os.tmpdir(),'seruli-connections-'));await fs.writeFile(path.join(profile,'preferences.json'),JSON.stringify({version:1,language:'en',setupComplete:true,lastSeenVersion:require('../package.json').version}));let app,server;const secret='seruli-native-vault-test-only',clients=[],writes=[];let attempts=0;
 try{
  const key=generateKeyPairSync('rsa',{modulusLength:2048,privateKeyEncoding:{type:'pkcs1',format:'pem'},publicKeyEncoding:{type:'pkcs1',format:'pem'}}).privateKey;
  server=new Server({hostKeys:[key]},client=>{const n=++attempts;clients.push(client);client.on('error',()=>{});client.on('authentication',ctx=>ctx.username==='engineer'&&ctx.password===secret?ctx.accept():ctx.reject());client.on('ready',()=>client.on('session',accept=>{const session=accept();session.on('pty',accept=>accept());session.on('window-change',accept=>accept?.());session.on('shell',accept=>{const stream=accept();stream.write(`Peer ${n} 10.0.0.${n}\r\nSW${n}#`);stream.on('data',data=>{writes.push({n,text:data.toString()});stream.write(data+'\r\nSW'+n+'#');});});}));});await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const port=server.address().port;
- const env={...process.env};delete env.ELECTRON_RUN_AS_NODE;const launch=()=>electron.launch({executablePath:process.env.SERULI_EXECUTABLE||undefined,args:[...(process.env.SERULI_EXECUTABLE?[]:[path.resolve(__dirname,'..')]),`--user-data-dir=${profile}`],env});app=await launch();let page=await app.firstWindow();await page.waitForSelector('h1');const errors=[];page.on('pageerror',e=>errors.push(e.message));await app.evaluate(({dialog})=>{dialog.showMessageBox=async()=>({response:1});});
+ const env={...process.env};delete env.ELECTRON_RUN_AS_NODE;const launch=()=>electron.launch({executablePath:process.env.SERULI_EXECUTABLE||undefined,args:[...(process.env.SERULI_EXECUTABLE?[]:[path.resolve(__dirname,'..')]),`--user-data-dir=${profile}`],env});app=await launch();let page=await app.firstWindow();await page.waitForSelector('h1');const errors=[];page.on('pageerror',e=>errors.push(e.message));let ssh=await sshPromptHelper(app,page);
  const loaded=await page.evaluate(()=>window.seruli.load());assert.equal(loaded.vaultAvailable,true,'OS encryption must be available for the native vault test.');
  await page.getByRole('button',{name:'Connection profiles',exact:true}).click();await page.getByRole('button',{name:'New credential',exact:true}).click();await page.getByLabel('Profile name',{exact:true}).fill('Lab reusable login');await page.getByLabel('Username',{exact:true}).fill('engineer');await page.getByLabel('Password',{exact:true}).fill(secret);await page.getByRole('button',{name:'Save credential',exact:true}).click();await expect(page.locator('dialog')).not.toBeVisible();
  const [credential]=(await page.evaluate(()=>window.seruli.load())).credentials;assert.equal(credential.hasSecret,true);assert.equal(credential.password,undefined);assert.equal(credential.encryptedSecret,undefined);assert.ok(!(await fs.readFile(path.join(profile,'credentials.json'),'utf8')).includes(secret));
@@ -37,14 +37,8 @@ try{
  });
  await new Promise(resolve=>legacyServer.listen(0,'127.0.0.1',resolve));
  const legacyPort=legacyServer.address().port;
- await app.evaluate(({dialog})=>{
-   global.sshPrompts=[];
-   global.allowLegacy=false;
-   dialog.showMessageBox=async (_parent,options)=>{
-     global.sshPrompts.push(options.message);
-     return {response:options.message.startsWith('Use legacy SSH')&&!global.allowLegacy?0:1,checkboxChecked:Boolean(options.checkboxLabel&&global.rememberLegacy)};
-   };
- });
+ await ssh.clear();await ssh.set({legacy:'no',remember:false});
+ const titles=async()=>(await ssh.log()).map(p=>p.title);
  const quickConnect=()=>page.evaluate(({port,id})=>window.seruli.connect({type:'ssh',address:'127.0.0.1',port,credentialId:id}),{port:legacyPort,id:credential.id});
  const denied=await quickConnect();
  await page.waitForFunction(id=>window.events.some(e=>e.id===id&&e.type==='closed'&&e.retryable===false),denied.id);
@@ -52,7 +46,7 @@ try{
  assert.equal(legacyAuth,0);
  assert.ok(await page.evaluate(id=>window.events.some(e=>e.id===id&&e.type==='error'&&e.message.includes('Legacy SSH retry cancelled')),denied.id));
  await page.evaluate(id=>window.seruli.forgetSession(id),denied.id);
- await app.evaluate(()=>{global.allowLegacy=true;global.sshPrompts=[];});
+ await ssh.set({legacy:'yes'});await ssh.clear();
  const legacy=await quickConnect();
  async function waitForLegacy(id) {
    await page.waitForFunction(id=>window.events.some(e=>e.id===id&&(e.type==='ready'||e.type==='closed')),id);
@@ -60,7 +54,7 @@ try{
    assert.ok(events.some(e=>e.type==='ready'),JSON.stringify(events));
  }
  await waitForLegacy(legacy.id);
- const prompts=await app.evaluate(()=>global.sshPrompts);
+ const prompts=await titles();
  assert.deepEqual(prompts.map(message=>message.split(' for ')[0]),[
    'Use legacy SSH key exchange','Use legacy SSH cipher','Use legacy SSH message authentication',`Trust SSH host 127.0.0.1:${legacyPort}?`,
  ]);
@@ -69,28 +63,28 @@ try{
  await page.evaluate(async id=>{await window.seruli.disconnect(id);window.events=[];await window.seruli.reconnect(id);},legacy.id);
  await waitForLegacy(legacy.id);
  assert.equal(legacyConnections,9);
- assert.deepEqual(await app.evaluate(()=>global.sshPrompts),prompts);
+ assert.deepEqual(await titles(),prompts);
  await page.evaluate(id=>window.seruli.forgetSession(id),legacy.id);
- await app.evaluate(()=>{global.sshPrompts=[];global.rememberLegacy=true;});
+ await ssh.clear();await ssh.set({remember:true});
  const optIn=await quickConnect();
  await waitForLegacy(optIn.id);
- assert.equal((await app.evaluate(()=>global.sshPrompts)).length,3,'Remembering legacy algorithms requires explicit opt-in');
+ assert.equal((await titles()).length,3,'Remembering legacy algorithms requires explicit opt-in');
  await page.evaluate(id=>window.seruli.forgetSession(id),optIn.id);
  const cached=(await page.evaluate(()=>window.seruli.knownHosts())).find(row=>row.endpoint==='127.0.0.1:'+legacyPort);
  assert.deepEqual(cached.legacy,['diffie-hellman-group1-sha1','aes128-cbc','hmac-sha1-96']);
- await app.evaluate(()=>{global.sshPrompts=[];global.rememberLegacy=false;global.allowLegacy=false;});
+ await ssh.clear();await ssh.set({remember:false,legacy:'no'});
  const remembered=await quickConnect();
  await waitForLegacy(remembered.id);
- assert.deepEqual(await app.evaluate(()=>global.sshPrompts),[]);
+ assert.deepEqual(await titles(),[]);
  await page.evaluate(id=>window.seruli.forgetSession(id),remembered.id);
  await page.evaluate(row=>window.seruli.resetLegacy(row.legacyId,row.fingerprint),cached);
  const afterReset=await quickConnect();
  await page.waitForFunction(id=>window.events.some(e=>e.id===id&&e.type==='closed'&&e.retryable===false),afterReset.id);
- assert.equal((await app.evaluate(()=>global.sshPrompts)).length,1,'Reset must restore approval prompts');
+ assert.equal((await titles()).length,1,'Reset must restore approval prompts');
  await page.evaluate(id=>window.seruli.forgetSession(id),afterReset.id);
  console.log('PASS: optional per-device legacy approvals retain only negotiated algorithms and can be reset.');
  console.log('PASS: legacy SSH negotiates KEX, cipher and MAC after approval in one session, verifies host key and reuses approval only for reconnect; cancellation does not authenticate.');
- assert.deepEqual(errors,[]);await app.close();app=null;app=await launch();page=await app.firstWindow();await page.waitForSelector('h1');await app.evaluate(({dialog})=>{dialog.showMessageBox=async()=>({response:1});});assert.equal((await page.evaluate(()=>window.seruli.load())).serialProfiles[0].baudRate,115200);await page.evaluate(()=>{window.events=[];window.seruli.onEvent(e=>window.events.push(e));});const restored=await page.evaluate(({port,id})=>window.seruli.connect({type:'ssh',address:'127.0.0.1',port,credentialId:id}),{port,id:credential.id});await page.waitForFunction(id=>window.events.some(e=>e.id===id&&e.type==='ready'),restored.id);await page.evaluate(id=>window.seruli.forgetSession(id),restored.id);
+ assert.deepEqual(errors,[]);assert.equal(await ssh.osDialogs(),0);await app.close();app=null;app=await launch();page=await app.firstWindow();await page.waitForSelector('h1');ssh=await sshPromptHelper(app,page);assert.equal((await page.evaluate(()=>window.seruli.load())).serialProfiles[0].baudRate,115200);await page.evaluate(()=>{window.events=[];window.seruli.onEvent(e=>window.events.push(e));});const restored=await page.evaluate(({port,id})=>window.seruli.connect({type:'ssh',address:'127.0.0.1',port,credentialId:id}),{port,id:credential.id});await page.waitForFunction(id=>window.events.some(e=>e.id===id&&e.type==='ready'),restored.id);await page.evaluate(id=>window.seruli.forgetSession(id),restored.id);
  console.log('PASS: native OS-encrypted credentials reused by two SSH hosts and after app restart; no plaintext in vault/Sites; search/split and targeted input; dropped-session auto reconnect, manual reconnect, auth failure is not retryable; saved serial profiles reload.');
 }finally{if(app)await app.close();if(server)await new Promise(resolve=>server.close(resolve));if(legacyServer)await new Promise(resolve=>legacyServer.close(resolve));}
 })().catch(error=>{console.error(error);process.exitCode=1;});

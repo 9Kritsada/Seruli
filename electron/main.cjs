@@ -5,7 +5,8 @@ const crypto = require('node:crypto');
 const { SerialPort } = require('serialport');
 const { Client } = require('ssh2');
 const { sshCompatibilityFailure, selectedLegacyAlgorithms } = require('./ssh-compatibility.cjs');
-const { hostTarget, preferredHostKeys, inspectHostKey, checkCurrent, saveVerifiedHost, savedLegacy, hostPrompt, listKnownHosts } = require('./ssh-hosts.cjs');
+const { hostTarget, preferredHostKeys, inspectHostKey, checkCurrent, saveVerifiedHost, savedLegacy, hostPrompt, listKnownHosts, forgetHostKey } = require('./ssh-hosts.cjs');
+const { SshPrompts } = require('./ssh-prompts.cjs');
 const { validateSites, serialOptions, validateSettings, validateSnippets } = require('./model.cjs');
 const { Archive } = require('./archive.cjs');
 const { CommandRunner, promptAtEnd } = require('./command-runner.cjs');
@@ -85,9 +86,10 @@ async function beginLog(id,session,config){
 }
 function receiveData(id,data,expected){const s=sessions.get(id);if(!s||(expected&&s!==expected))return;s.log?.append(data);const text=s.decoder.write(data);s.tail=(s.tail+text).slice(-4096);s.prompt=promptAtEnd(s.tail);s.task?.feed(text);emit({id,type:'data',data:data.toString('base64')});}
 function writeSession(s,data){return new Promise((resolve,reject)=>{const target=s.port?.isOpen?s.port:s.stream;if(!target){reject(new Error('Session is not ready.'));return;}target.write(data,error=>error?reject(error):resolve());});}
+const sshPrompts = new SshPrompts(message => { if (win && !win.isDestroyed()) win.webContents.send('ssh:prompt', message); });
 function close(id,reason='remote',expected) {
   const s = sessions.get(id); if (!s) return closingSessions.get(id);if(expected&&s!==expected)return;
-  sessions.delete(id);s.task?.fail('Session disconnected before the task completed. No partial backup was saved.');if(s.log){const flush=s.log.finish().catch(error=>emit({id,type:'log-error',message:error.message}));pendingLogs.add(flush);flush.finally(()=>pendingLogs.delete(flush));s.finishing=flush;} if (s.port?.isOpen) s.port.close(); if (s.client) s.client.end();
+  sessions.delete(id);sshPrompts.cancel(id);s.task?.fail('Session disconnected before the task completed. No partial backup was saved.');if(s.log){const flush=s.log.finish().catch(error=>emit({id,type:'log-error',message:error.message}));pendingLogs.add(flush);flush.finally(()=>pendingLogs.delete(flush));s.finishing=flush;} if (s.port?.isOpen) s.port.close(); if (s.client) s.client.end();
   if(s.finishing){closingSessions.set(id,s.finishing);s.finishing.finally(()=>{if(closingSessions.get(id)===s.finishing)closingSessions.delete(id);});}emit({id,type:'closed',reason,retryable:reason!=='manual'&&s.retryable!==false});return s.finishing;
 }
 function handler(channel, fn) { ipcMain.handle(channel, async (event, ...args) => {
@@ -108,6 +110,8 @@ app.whenReady().then(async () => {
   win = new BrowserWindow({ width: 1440, height: 940, minWidth: 1000, minHeight: 700, backgroundColor: '#10121b', title: 'Seruli', icon:path.join(__dirname,'../assets/'+(process.platform==='win32'?'icon.ico':'icon.png')), ...windowChrome(process.platform,validateSettings(store.settings).theme), webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true } });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', event => event.preventDefault());
+  // A reloaded or crashed page can no longer answer.
+  win.webContents.on('did-start-loading', () => sshPrompts.cancel()); win.webContents.on('render-process-gone', () => sshPrompts.cancel()); win.on('closed', () => sshPrompts.cancel());
   if(process.platform==='win32')win.removeMenu();
   else Menu.setApplicationMenu(Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, app.isPackaged ? { label: 'View', submenu: [{ role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' }, { role: 'togglefullscreen' }] } : { role: 'viewMenu' }, { role: 'windowMenu' }]));
   const topologySite=id=>{const site=store.sites.find(s=>s.id===id);if(!site)throw Error('Select an existing Site.');return site;};
@@ -159,6 +163,9 @@ app.whenReady().then(async () => {
   handler('store:load', () => ({ sites: store.sites, settings: validateSettings(store.settings), snippets:store.snippets||[],credentials:vault.list(),vaultAvailable:vault.available(),serialProfiles:store.serialProfiles||[],inventory:sitesFile.info(), setupRequired:!preferences.value.setupComplete, language:preferences.value.language, dataFolder:location.info() }));
   handler('settings:save', async settings => { const clean = validateSettings(settings); await saveStore(current => ({ ...current, settings: clean })); if(process.platform==='win32')win.setTitleBarOverlay(titleOverlay(clean.theme)); return clean; });
   handler('store:save', async (sites,revision) => (await sitesFile.save(sites,revision)).sites);
+  // Release notes open once after an update; the version is recorded here, not taken from the page.
+  handler('release:pending',()=>preferences.value.lastSeenVersion!==app.getVersion());
+  handler('release:seen',async()=>{await preferences.save({lastSeenVersion:app.getVersion()});return true;});
   handler('preferences:language',async language=>(await preferences.save({language})).language);
   handler('setup:choose-folder',async()=>{
     if(preferences.value.setupComplete)throw Error('Setup is already complete.');
@@ -179,7 +186,7 @@ app.whenReady().then(async () => {
     const settings=validateSettings({...store.settings,theme:input.theme});
     await saveStore(current=>({...current,settings}));await sitesFile.init(store.sites);
     if(process.platform==='win32')win.setTitleBarOverlay(titleOverlay(settings.theme));
-    await preferences.save({language:input.language,setupComplete:true});return true;
+    await preferences.save({language:input.language,setupComplete:true,lastSeenVersion:app.getVersion()});return true;
   });
   handler('nettest:adapters',async()=>{
     // Network tests work without a capture driver; only the switch lookup needs one.
@@ -233,6 +240,8 @@ app.whenReady().then(async () => {
   handler('serial-profile:delete',async id=>{await saveStore(current=>({...current,serialProfiles:(current.serialProfiles||[]).filter(p=>p.id!==id)}));return store.serialProfiles;});
   handler('serial:break',async id=>{const s=sessions.get(id);if(!s?.port?.isOpen)throw new Error('Connect to a serial console first.');if(s.task||s.topologyJob)throw new Error('Wait for the command task to finish.');const set=value=>new Promise((resolve,reject)=>s.port.set({brk:value},error=>error?reject(error):resolve()));try{await set(true);await new Promise(resolve=>setTimeout(resolve,250));}finally{if(s.port.isOpen)await set(false);}});
   handler('ssh:known-hosts', () => listKnownHosts(store));
+  handler('ssh:prompt-answer', input => sshPrompts.answer(input));
+  handler('ssh:forget-host', async row => { await saveStore(current => forgetHostKey(current, row)); return true; });
   handler('ssh:reset-legacy', async (id, fingerprint) => {
     await saveStore(current => {
       if (typeof id !== 'string' || !Object.hasOwn(current.sshLegacy || {}, id)
@@ -339,20 +348,15 @@ app.whenReady().then(async () => {
             algorithms[category] = { append: fallback.algorithms };
           }
           if (!reused.has(category) && !approved.has(category)) {
-            const result = await dialog.showMessageBox(win, {
-              type: 'warning',
-              message: preferences.tr('Use legacy SSH {label} for {host}?',{label:preferences.tr(fallback.label),host:key}),
-              detail: preferences.tr('The usual settings could not negotiate {label}. Older algorithms can offer weaker protection. Continue only if you trust this device and expect its SSH setup to require compatibility.',{label:preferences.tr(fallback.label)})+`\n\n${fallback.algorithms.join(', ')}`,
-              buttons: [preferences.tr('Cancel'), preferences.tr('Retry with legacy SSH')], defaultId: 0, cancelId: 0,
-              checkboxLabel: preferences.tr('Remember this setting for this device after login'), checkboxChecked: false,
-            });
+            const result = await sshPrompts.ask(id, { action: 'legacy', endpoint: key, label: fallback.label, algorithms: fallback.algorithms,
+              site: session.context.siteName || '', device: session.context.deviceName || '' });
             if (sessions.get(id) !== session) return;
-            if (result.response !== 1) {
+            if (!result.accepted) {
               fail(preferences.tr('{error}. Legacy SSH retry cancelled.',{error:error.message}));
               return;
             }
             approved.add(category);
-            if (result.checkboxChecked) remember.add(category);
+            if (result.remember) remember.add(category);
           }
           emit({ id, type: 'notice', message: preferences.tr('Retrying with legacy SSH {label}…',{label:preferences.tr(fallback.label)}) });
           startClient();
@@ -425,10 +429,10 @@ app.whenReady().then(async () => {
                 return;
               }
               reviewing = true;
-              const { response } = await dialog.showMessageBox(win, hostPrompt(review, session.context, legacyWarning && preferences.tr(legacyWarning), (text, values) => preferences.tr(text, values)));
+              const { accepted } = await sshPrompts.ask(id, hostPrompt(review, session.context, legacyWarning));
               reviewing = false;
               if (sessions.get(id) !== session) return;
-              if (response !== 1) throw new Error('SSH connection cancelled. No host key was saved.');
+              if (!accepted) throw new Error('SSH connection cancelled. No host key was saved.');
               if (recipes.get(id) !== recipe) throw new Error('Connection details expired. Start a new connection.');
               checkCurrent(store.knownHosts, review);
             }

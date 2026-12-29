@@ -49,13 +49,13 @@ test('prefer known RSA keys without enabling new algorithms, independently add a
   assert.deepEqual(preferredHostKeys(saved, other), DEFAULT_SERVER_HOST_KEY);
   const extra = inspectHostKey(saved, target, ec);
   assert.equal(extra.action, 'add');
-  assert.equal(hostPrompt(extra,context).buttons[1], 'Add and connect');
+  assert.equal(hostPrompt(extra,context).action, 'add');
   saved = saveHostKey(saved, extra);
   const replacement = inspectHostKey(saved, target, rotated);
   const prompt = hostPrompt(replacement,context);
-  assert.equal(prompt.buttons[1], 'Replace and connect');
-  assert.equal(prompt.defaultId, prompt.cancelId);
-  assert.ok(prompt.detail.includes(replacement.fingerprint) && prompt.detail.includes(extra.fingerprint));
+  assert.equal(prompt.action, 'replace');
+  assert.equal(prompt.presented, replacement.fingerprint);
+  assert.deepEqual(prompt.saved, [{ type: extra.keyType, fingerprint: extra.fingerprint }]);
   saved = saveHostKey(saved, replacement);
   assert.equal(inspectHostKey(saved, target, rotated).action, 'match');
   assert.equal(inspectHostKey(saved, target, ec).action, 'replace');
@@ -81,4 +81,26 @@ test('legacy approvals are local to the approved site and key, and expire on key
   assert.equal(savedLegacy(next, target), undefined);
   assert.equal(listKnownHosts(next)[0].legacy, undefined);
   assert.equal(inspectHostKey(next.knownHosts, target, rotated).action, 'match');
+});
+
+test('a removed key must match what was shown, and takes its legacy approval with it', () => {
+  const { forgetHostKey } = require('../electron/ssh-hosts.cjs');
+  const store = { knownHosts: { 'a:22': { quick: { 'ssh-rsa': 'SHA256:x' } }, 'b:22': 'SHA256:old' }, sshLegacy: { [JSON.stringify(['a:22', 'quick'])]: { fingerprint: 'SHA256:x' } } };
+  assert.throws(() => forgetHostKey(store, { endpoint: 'a:22', scope: 'quick', keyType: 'ssh-rsa', fingerprint: 'SHA256:other' }), /Reopen Known hosts/);
+  const next = forgetHostKey(store, { endpoint: 'a:22', scope: 'quick', keyType: 'ssh-rsa', fingerprint: 'SHA256:x' });
+  assert.deepEqual(Object.keys(next.knownHosts), ['b:22']);
+  assert.deepEqual(next.sshLegacy, {});
+  assert.deepEqual(forgetHostKey(next, { endpoint: 'b:22', scope: '', fingerprint: 'SHA256:old' }).knownHosts, {});
+  assert.equal(store.knownHosts['b:22'], 'SHA256:old');
+});
+test('closing a session or the page answers its waiting questions with Cancel, once', async () => {
+  const { SshPrompts } = require('../electron/ssh-prompts.cjs');
+  const sent = [], prompts = new SshPrompts(message => sent.push(message));
+  const first = prompts.ask('one', {}), second = prompts.ask('two', {});
+  prompts.cancel('one');
+  assert.deepEqual(await first, { accepted: false, remember: false });
+  assert.equal(sent.at(-1).dismiss, sent[0].promptId);
+  assert.equal(prompts.answer({ promptId: sent[0].promptId, accepted: true }), false);
+  assert.equal(prompts.answer({ promptId: sent[1].promptId, accepted: 'yes', remember: 1 }), true);
+  assert.deepEqual(await second, { accepted: false, remember: false });
 });

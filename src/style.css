@@ -137,6 +137,8 @@ select:disabled { cursor: not-allowed; opacity: .55; }
 .data-tools > div { padding-left: 10px; }
 .sidebar-version { display: flex; align-items: center; justify-content: space-between; padding: 9px 10px 10px; color: var(--app-muted); font-size: var(--text-xs); }
 .sidebar-version > span:first-child { display: flex; align-items: center; gap: 6px; }
+.version-button { padding: 2px 6px; border: 0; border-radius: var(--radius-s); background: none; color: var(--app-muted); font: inherit; cursor: pointer; }
+.version-button:hover, .version-button:focus-visible { background: var(--app-selected); color: var(--app-fg); }
 .status-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--success-color); }
 
 .workspace { flex: 1; min-width: 0; display: flex; flex-direction: column; }
@@ -715,3 +717,38 @@ html[lang="th"] .storage-path { font-family: inherit; }
 .known-hosts code { display: block; margin-top: 7px; font-size: 12px; line-height: 1.6; user-select: text; }
 .known-hosts .icon-button { flex-shrink: 0; }
 .known-hosts [data-reset-legacy] { margin-top: 10px; padding: 5px 10px; font-size: 11px; }
+
+/* ---------- Release notes ---------- */
+.release-notes { display: grid; gap: 8px; }
+.release { border: 1px solid var(--line); border-radius: var(--radius); background: var(--app-bg); }
+.release summary { display: flex; align-items: baseline; gap: 10px; padding: 10px 12px; cursor: pointer; }
+.release summary small { color: var(--app-muted); font-size: var(--text-s); }
+.release ul { display: grid; gap: 8px; margin: 0; padding: 0 12px 12px; list-style: none; }
+.release li { display: grid; grid-template-columns: 78px minmax(0, 1fr); align-items: baseline; gap: 10px; line-height: 1.6; }
+.release-tag { padding: 0 6px; border: 1px solid var(--line-strong); border-radius: 99px; color: var(--app-muted); font-size: var(--text-xs); text-align: center; }
+.release-tag.new { border-color: var(--accent); color: var(--accent); }
+.release-tag.fixed { border-color: var(--success-color, #3fbf7f); color: var(--success-color, #3fbf7f); }
+.release-tag.note { border-color: var(--warning-color); color: var(--warning-color); }
+
+/* ---------- SSH approvals ---------- */
+#ssh-prompt { width: 560px; }
+.ssh-card { display: grid; gap: 12px; }
+.ssh-card > * { min-width: 0; margin: 0; }
+.ssh-card header { display: flex; align-items: flex-start; gap: 12px; }
+.ssh-card h2 { font-size: 17px; overflow-wrap: anywhere; }
+.ssh-card header p { margin: 2px 0 0; color: var(--app-muted); }
+.ssh-mark { display: grid; place-items: center; width: 40px; height: 40px; flex: none; border-radius: var(--radius); background: var(--app-selected); color: var(--accent); }
+.ssh-card.ssh-danger .ssh-mark { color: var(--error-color); }
+.ssh-warning { padding: 10px 12px; border: 1px solid var(--error-color); border-radius: var(--radius); color: var(--error-color); }
+.ssh-key { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--app-bg); }
+.ssh-key > div { flex: 1; min-width: 0; }
+.ssh-key span { display: block; color: var(--app-muted); font-size: var(--text-s); }
+.ssh-key code, .ssh-algorithms { display: block; overflow-wrap: anywhere; user-select: text; font-size: 12px; }
+.ssh-key .icon-button { flex: none; }
+.ssh-algorithms { padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--app-bg); line-height: 1.8; }
+.danger-button { border-color: var(--error-color); background: var(--error-color); color: var(--app-bg); }
+.known-hosts .archive-row { flex-wrap: wrap; }
+.known-hosts .archive-row > div:first-child { flex: 1 1 0; }
+.known-actions { display: flex; flex: none; gap: 4px; }
+.known-confirm { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; width: 100%; color: var(--error-color); }
+.known-confirm span { flex: 1; min-width: 200px; }

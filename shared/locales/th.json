@@ -850,5 +850,16 @@
  "Connection details expired. Start a new connection.": "ข้อมูลการเชื่อมต่อหมดอายุ กรุณาเริ่มการเชื่อมต่อใหม่",
  "The saved SSH host keys changed during review. Reconnect to check again.": "SSH host key ที่บันทึกไว้เปลี่ยนระหว่างตรวจสอบ กรุณาเชื่อมต่อใหม่",
  "Reopen Known hosts to refresh this entry.": "เปิดหน้าโฮสต์ที่รู้จักใหม่เพื่อรีเฟรชรายการนี้",
- "Automatic retries stopped. Review the connection message above.": "หยุดลองเชื่อมต่ออัตโนมัติแล้ว ดูข้อความการเชื่อมต่อด้านบน"
+ "Automatic retries stopped. Review the connection message above.": "หยุดลองเชื่อมต่ออัตโนมัติแล้ว ดูข้อความการเชื่อมต่อด้านบน",
+ "Release notes": "บันทึกการอัปเดต",
+ "What changed in each version of Seruli.": "สิ่งที่เปลี่ยนแปลงในแต่ละเวอร์ชันของ Seruli",
+ "New": "ใหม่",
+ "Improved": "ปรับปรุง",
+ "Fixed": "แก้ไข",
+ "Note": "ควรทราบ",
+ "Copied.": "คัดลอกแล้ว",
+ "Remove": "ลบ",
+ "Remove saved key for {endpoint}": "ลบคีย์ที่บันทึกของ {endpoint}",
+ "Remove this saved key? The next connection will ask you to verify it again.": "ลบคีย์ที่บันทึกนี้หรือไม่ การเชื่อมต่อครั้งถัดไปจะให้ตรวจยืนยันใหม่",
+ "Saved host key removed.": "ลบ host key ที่บันทึกแล้ว"
 }
