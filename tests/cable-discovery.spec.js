@@ -98,3 +98,24 @@ test('an import after a live test stays out of the live result',async({page})=>{
   await page.getByText('Advanced',{exact:true}).click();await page.getByRole('button',{name:'Open LLDP/CDP PCAP',exact:true}).click();
   await expect(page.locator('.cable-results')).toContainText('historical packet data');await expect(page.locator('#ct-summary')).not.toContainText('ACCESS-SW1');await expect(page.locator('#ct-verdict')).toHaveText('5 passed · 1 not tested');
 });
+
+test('a project is created first, then chosen to save results with an optional LAN port',async({page})=>{
+  await setup(page);
+  await page.evaluate(()=>{window.projects=[];window.saved=[];window.seruli.listCableTests=async()=>({projects:window.projects,records:window.saved});
+    window.seruli.createCableProject=async name=>{window.projects=[...window.projects,name];return name;};
+    window.seruli.deleteCableProject=async name=>{window.projects=window.projects.filter(p=>p!==name);window.saved=window.saved.filter(r=>r.project!==name);};
+    window.seruli.saveCableTest=async input=>{const record={...input,id:input.id||'r'+window.saved.length,savedAt:'2026-12-29T10:00:00Z'};window.saved=[record,...window.saved.filter(r=>r.id!==record.id)];return record;};
+    window.seruli.deleteCableTest=async id=>{window.saved=window.saved.filter(r=>r.id!==id);};});
+  const target=page.getByLabel('Save to',{exact:true}),port=page.getByLabel('LAN port name (optional)'),results=page.getByRole('tab',{name:'Results'}),testTab=page.getByRole('tab',{name:'Test',exact:true}),rows=page.locator('#ct-saved tbody tr');
+  await expect(page.locator('#ct-save')).toBeHidden();await target.selectOption('+new');
+  await page.getByLabel('New project name').fill('Floor 1');await page.getByRole('button',{name:'Create project'}).click();await testTab.click();
+  await expect(target).toHaveValue('Floor 1');await expect(page.locator('#ct-save')).toBeDisabled();
+  await port.fill('LAN-F1-09');await start(page);await expect(page.locator('#ct-save-note')).toContainText('Saved');
+  await speed(page).click();await results.click();await expect(rows).toHaveCount(1);await expect(rows).toContainText('LAN-F1-09');await expect(rows).toContainText('940.2 / 512');await expect(rows).toContainText('Gi1/0/24');
+  await testTab.click();await start(page);await expect(port).toHaveValue('LAN-F1-10');await expect(page.locator('#ct-save-note')).toContainText('Saved');
+  await port.fill('lan-f1-09');await port.blur();await expect(page.locator('#ct-save-note')).toContainText('already has');
+  await results.click();await expect(rows).toHaveCount(2);await testTab.click();await page.locator('#ct-replace').click();await results.click();await expect(rows).toHaveCount(1);
+  await testTab.click();await port.fill('LAN-F1-20');await port.blur();await start(page);await results.click();await expect(rows).toHaveCount(2);
+  const remove=page.locator('[data-record-delete]').first();await remove.click();await remove.click();await expect(rows).toHaveCount(1);
+  await page.locator('#ct-drop').click();await page.locator('#ct-drop').click();await expect(page.locator('.ct-folder')).toHaveCount(0);
+});

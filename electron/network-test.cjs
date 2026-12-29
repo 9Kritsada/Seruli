@@ -221,7 +221,7 @@ class NetworkTest{
     const count=size=>{
       bytes+=size;last=performance.now();
       if(!mark&&last-started>=warmup)mark={bytes,time:last};
-      if(last-emitted>200){emitted=last;speed.live=rate();speed.progress=Math.min(1,Math.max((last-started)/limit.ms,bytes/limit.bytes));this.emit();}
+      if(last-emitted>100){emitted=last;speed.live=rate();speed.progress=Math.min(1,Math.max((last-started)/limit.ms,bytes/limit.bytes));this.emit();}
     };
     // Skip the ramp-up, unless the data cap ended the run before it was over.
     const rate=()=>{const from=mark&&last-mark.time>500?mark:{bytes:0,time:started};return Math.round((bytes-from.bytes)*8/Math.max(1,last-from.time)/10)/100;};

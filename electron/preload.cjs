@@ -12,6 +12,7 @@ contextBridge.exposeInMainWorld('seruli', {
   onSitesChanged:callback=>{const listener=(_,value)=>callback(value);ipcRenderer.on('sites:changed',listener);return ()=>ipcRenderer.removeListener('sites:changed',listener);},
   discoveryAdapters:invoke('discovery:adapters'),startDiscovery:invoke('discovery:start'),stopDiscovery:invoke('discovery:stop'),importDiscovery:invoke('discovery:import'),discoverySetup:invoke('discovery:setup'),
   discoveryStatus:invoke('discovery:status'),
+  listCableTests:invoke('cabletests:list'),saveCableTest:invoke('cabletests:save'),deleteCableTest:invoke('cabletests:delete'),createCableProject:invoke('cabletests:create-project'),deleteCableProject:invoke('cabletests:delete-project'),
   netAdapters:invoke('nettest:adapters'),startNetTest:invoke('nettest:start'),stopNetTest:invoke('nettest:stop'),netTestStatus:invoke('nettest:status'),
   onNetTest:callback=>{const listener=(_,snapshot)=>callback(snapshot);ipcRenderer.on('nettest:event',listener);return ()=>ipcRenderer.removeListener('nettest:event',listener);},
   onDiscovery:callback=>{const listener=(_,snapshot)=>callback(snapshot);ipcRenderer.on('discovery:event',listener);return ()=>ipcRenderer.removeListener('discovery:event',listener);},

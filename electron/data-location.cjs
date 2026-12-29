@@ -1,7 +1,7 @@
 const fs=require('node:fs/promises'),path=require('node:path'),crypto=require('node:crypto');
 const {createReadStream}=require('node:fs');
 const {validateSites,validateSnippets}=require('./model.cjs');
-const MANAGED=['workspace.json','topology.json','artifacts'],MARKER='.seruli-workspace.json';
+const MANAGED=['workspace.json','topology.json','cable-tests.json','artifacts'],MARKER='.seruli-workspace.json';
 const exists=async file=>{try{return await fs.lstat(file);}catch(e){if(e.code==='ENOENT')return null;throw e;}};
 const key=file=>process.platform==='win32'?path.resolve(file).toLowerCase():path.resolve(file);
 const inside=(file,parent)=>key(file).startsWith(key(parent)+path.sep);

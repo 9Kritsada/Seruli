@@ -1,6 +1,12 @@
 // Shown inside the app. Newest first; the first entry must match the version in package.json.
 const item=(type,en,th)=>({type,en,th});
 export const releaseNotes=[
+  {version:'0.13.3',date:'2026-12-29',items:[
+    item('improved','Easier on the eyes: the app around the terminal is now a calm neutral, while the terminal keeps the theme colours.','สบายตาขึ้น: ส่วนของแอปรอบ Terminal เป็นโทนกลาง ส่วน Terminal ยังใช้สีตาม Theme'),
+    item('new','Cable discovery can save results to a project, with an optional LAN port name, and export them as CSV.','หน้าตรวจปลายสาย LAN บันทึกผลลงโปรเจกต์ได้ ใส่ชื่อพอร์ต LAN หรือไม่ก็ได้ และส่งออกเป็น CSV'),
+    item('new','With a project chosen, finished tests are saved automatically, the port number counts up and duplicate names are pointed out.','เมื่อเลือกโปรเจกต์ไว้ ผลจะบันทึกเองหลังทดสอบเสร็จ เลขพอร์ตรันต่อให้ และเตือนเมื่อชื่อซ้ำ'),
+    item('improved','The speed test dial now moves smoothly.','เข็มทดสอบความเร็วขยับลื่นขึ้น'),
+  ]},
   {version:'0.13.1',date:'2026-12-29',items:[
     item('new','Welcome tour on first start, with language, theme and data folder one step at a time.','หน้าต้อนรับแบบทีละขั้นเมื่อเปิดครั้งแรก: ภาษา ธีม และโฟลเดอร์ข้อมูล'),
     item('new','One Settings page for language, appearance, connections, data and About (by 9krits, 9krits.com).','รวมการตั้งค่าไว้หน้าเดียว: ภาษา การแสดงผล การเชื่อมต่อ ข้อมูล และเกี่ยวกับ (โดย 9krits, 9krits.com)'),

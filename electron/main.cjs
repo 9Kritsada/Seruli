@@ -17,6 +17,7 @@ const {LinkCapture}=require('./link-capture.cjs');
 const {PcapReader}=require('./link-discovery.cjs');
 const {NetworkTest}=require('./network-test.cjs');
 const {TopologyStore}=require('./topology-store.cjs');
+const {CableTestStore}=require('./cable-test-store.cjs');
 const {windowChrome,titleOverlay}=require('./window-chrome.cjs');
 const {SitesFile}=require('./sites-file.cjs');
 const {restoreLegacyData}=require('./legacy-data.cjs');
@@ -27,7 +28,7 @@ let sitesFile;const filePlans=new Map();
 const terminalText=import('../shared/terminal-text.mjs');
 const topologyModel=import('../shared/topology.mjs'),topologyDrawing=import('../shared/topology-svg.mjs');
 const pendingTopologies=new Map();
-let topology;
+let topology,cableTests;
 const discovery=new LinkCapture({onUpdate:snapshot=>{if(win&&!win.isDestroyed())win.webContents.send('discovery:event',snapshot);}});
 const netTest=new NetworkTest({onUpdate:snapshot=>{if(win&&!win.isDestroyed())win.webContents.send('nettest:event',snapshot);}});
 let win, store, archive, vault;
@@ -64,7 +65,8 @@ async function openWorkspace(root) {
   catch (error) { if (error.code !== 'ENOENT' || root !== app.getPath('userData')) throw error; next = { sites: [], knownHosts: {}, snippets: [], serialProfiles: [] }; }
   const nextArchive = new Archive(path.join(root, 'artifacts')); await nextArchive.init();
   const nextTopology = new TopologyStore(path.join(root, 'topology.json')); await nextTopology.init();
-  dataRoot = root; store = next; archive = nextArchive; topology = nextTopology;
+  const nextCableTests = new CableTestStore(path.join(root, 'cable-tests.json')); await nextCableTests.init();
+  dataRoot = root; store = next; archive = nextArchive; topology = nextTopology; cableTests = nextCableTests;
 }
 async function persist(next) {
   const target = dataPath();
@@ -152,7 +154,7 @@ app.whenReady().then(async () => {
     let picked,file;if(mode==='create'){picked=await dialog.showSaveDialog(win,{title:preferences.tr('Create Site file'),defaultPath:'seruli-sites.json',filters:[{name:'Seruli Site data',extensions:['json']}]});file=picked.filePath;}
     else if(mode==='open'){picked=await dialog.showOpenDialog(win,{title:preferences.tr('Open Site file'),filters:[{name:'Seruli Site data',extensions:['json']}],properties:['openFile']});file=picked.filePaths[0];}
     else throw Error('Choose Open or Create.');if(picked.canceled)return null;
-    const reserved=['workspace.json','credentials.json','topology.json','sites-file.json','data-location.json','storage-location.json','preferences.json'].map(name=>path.join(app.getPath('userData'),name)).concat(MANAGED.map(name=>path.join(dataRoot,name)));
+    const reserved=['workspace.json','credentials.json','topology.json','cable-tests.json','sites-file.json','data-location.json','storage-location.json','preferences.json'].map(name=>path.join(app.getPath('userData'),name)).concat(MANAGED.map(name=>path.join(dataRoot,name)));
     if(reserved.some(target=>path.resolve(target).toLowerCase()===path.resolve(file).toLowerCase()))throw Error('Choose a separate Site export file, outside the app internal files.');
     const plan=await sitesFile.preview(file,mode),token=crypto.randomUUID();filePlans.clear();filePlans.set(token,{plan,created:Date.now()});return {token,path:plan.path,mode:plan.mode,sites:plan.sites?.length,devices:plan.sites?.reduce((n,site)=>n+site.hosts.length,0)};
   });
@@ -180,7 +182,7 @@ app.whenReady().then(async () => {
     const local=app.getPath('userData');let target=location.root;
     if(input.useDefault===true){if(location.info().custom){await location.recoverDefault();target=local;}}
     else if(folderPlan&&folderPlan.mode!=='same'){
-      await saveStore(current=>current);await archive.persist();await topology.flush(); // copy mode verifies a saved source
+      await saveStore(current=>current);await archive.persist();await topology.flush();await cableTests.flush(); // copy mode verifies a saved source
       await location.apply(folderPlan);target=folderPlan.target;
     }else if(!location.info().custom&&!folderPlan)throw Error('Choose a folder first.');
     await openWorkspace(target);location.root=target;location.pendingRoot=null;folderPlan=null;
@@ -195,6 +197,11 @@ app.whenReady().then(async () => {
     const match=a=>capture.adapters.find(c=>process.platform==='win32'?c.name===a.name:c.id===a.id)?.id||'';
     return {platform:process.platform,capture:{available:capture.available,message:capture.message||''},adapters:tested.adapters.map(a=>({...a,captureId:match(a)}))};
   });
+  handler('cabletests:list',()=>cableTests.list());
+  handler('cabletests:save',input=>cableTests.save(input));
+  handler('cabletests:delete',id=>cableTests.remove(id));
+  handler('cabletests:create-project',name=>cableTests.createProject(name));
+  handler('cabletests:delete-project',name=>cableTests.removeProject(name));
   handler('nettest:start',input=>netTest.start(input));
   handler('nettest:stop',()=>netTest.stop());
   handler('nettest:status',()=>netTest.status());
@@ -480,5 +487,5 @@ app.whenReady().then(async () => {
   await win.loadFile(path.join(__dirname, '../dist/index.html'));
 });
 let flushedOnQuit=false;
-app.on('before-quit',event=>{if(flushedOnQuit)return;event.preventDefault();for(const id of sessions.keys())close(id,'manual');Promise.allSettled([...pendingLogs,sitesFile?.stop(),saving,archive?.saving,vault?.queue,discovery.shutdown(),netTest.stop(),topology?.flush()]).then(()=>{flushedOnQuit=true;app.quit();});});
+app.on('before-quit',event=>{if(flushedOnQuit)return;event.preventDefault();for(const id of sessions.keys())close(id,'manual');Promise.allSettled([...pendingLogs,sitesFile?.stop(),saving,archive?.saving,vault?.queue,discovery.shutdown(),netTest.stop(),cableTests?.flush(),topology?.flush()]).then(()=>{flushedOnQuit=true;app.quit();});});
 app.on('window-all-closed', () => app.quit());
