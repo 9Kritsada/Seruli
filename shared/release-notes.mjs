@@ -1,6 +1,9 @@
 // Shown inside the app. Newest first; the first entry must match the version in package.json.
 const item=(type,en,th)=>({type,en,th});
 export const releaseNotes=[
+  {version:'0.13.2',date:'2026-12-29',items:[
+    item('fixed','The macOS download is no longer reported as damaged. On first launch, allow it with Open Anyway in System Settings → Privacy & Security.','ไฟล์ติดตั้งสำหรับ macOS ไม่ขึ้นว่าเสียหายแล้ว เมื่อเปิดครั้งแรกให้กด Open Anyway ใน System Settings → Privacy & Security'),
+  ]},
   {version:'0.13.1',date:'2026-12-29',items:[
     item('new','Welcome tour on first start, with language, theme and data folder one step at a time.','หน้าต้อนรับแบบทีละขั้นเมื่อเปิดครั้งแรก: ภาษา ธีม และโฟลเดอร์ข้อมูล'),
     item('new','One Settings page for language, appearance, connections, data and About (by 9krits, 9krits.com).','รวมการตั้งค่าไว้หน้าเดียว: ภาษา การแสดงผล การเชื่อมต่อ ข้อมูล และเกี่ยวกับ (โดย 9krits, 9krits.com)'),

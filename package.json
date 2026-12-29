@@ -1,6 +1,6 @@
 {
   "name": "seruli",
-  "version": "0.13.1",
+  "version": "0.13.2",
   "private": true,
   "description": "Serial and SSH workspace for network engineers",
   "author": "Seruli",
