@@ -2,8 +2,6 @@
 
 A desktop app for network engineers on macOS and Windows. It keeps devices organised by site, connects over Serial and SSH, stores logs and configs, draws network diagrams and tests LAN drops in one place. The interface is available in English and Thai, and your data stays on your computer.
 
-![Site list](screenshots/sites.png)
-
 ## Install
 
 Download installers from [Releases](https://github.com/9Kritsada/Seruli/releases). The latest release there may be older than the code in this repository.
@@ -36,15 +34,11 @@ Language and theme can be changed later in **Settings**. The data folder can onl
 - Tabs, split view, terminal search and reconnect after a drop
 - Highlighting of IPs, MACs, interfaces and up/down states
 
-![Terminal](screenshots/terminal.png)
-
 ### SSH host key checks inside the app
 
 On the first connection, or when a key changes, the app shows the fingerprint before any password is sent. Compare it with your administrator or the console before approving, and choose **Cancel** if unsure. Older devices are asked about before legacy SSH is used, unless you chose to remember it.
 
 Manage saved keys under **Settings → Connections → Known hosts**: search, copy, remove and reset legacy settings.
-
-![Host key changed warning](screenshots/ssh-host-key.png)
 
 ### Logs, configs and snippets
 
@@ -56,15 +50,11 @@ Manage saved keys under **Settings → Connections → Known hosts**: search, co
 
 Choose a site, then **Collect neighbors** to read LLDP/CDP from an open session, or add links by hand. The diagram is laid out top-down in port order, zooms with a touchpad and exports to PNG or SVG.
 
-![Network diagram](screenshots/topology.png)
-
 The legend shows link aggregation, fiber, CCTV fiber and UTP. The cable type is **inferred** from port names, entered speed and device names, so check it against the real cabling.
 
 ### Cable discovery
 
 Plug in the cable, choose the network adapter and press **Start test**. You get the switch name, port and VLAN from LLDP/CDP, checks for link, IP, gateway, DNS and Internet, and **Test speed**.
-
-![Cable discovery](screenshots/cable-discovery.png)
 
 A speed test can use up to about 350 MB per run, against Cloudflare's public endpoint.
 
@@ -73,8 +63,6 @@ Windows needs [Wireshark](https://www.wireshark.org/download.html) and [Npcap](h
 ### Release notes
 
 Click the version number at the bottom left. After an update they open once by themselves.
-
-![Release notes](screenshots/release-notes.png)
 
 Full details are in the [user guide](docs/guide.md).
 
@@ -98,8 +86,6 @@ The default data folder is `~/Library/Application Support/Seruli/` (macOS) or `%
 - Not tested on every switch vendor or firmware, and not tested on a real Windows machine
 - The diagram and LLDP/CDP results are what devices advertised when collected, not live status
 - A computer's LAN port cannot measure PoE, cable length or termination
-
-Test results are in [VALIDATION.md](VALIDATION.md).
 
 ## Development
 
@@ -135,6 +121,38 @@ Output goes to `release/`. Pushing a `v*` tag makes GitHub Actions build the ins
 
 Do not commit environment files, certificates or real site data.
 
+## Topics
+
+[ssh-client](https://github.com/topics/ssh-client) · [serial-console](https://github.com/topics/serial-console) · [terminal](https://github.com/topics/terminal) · [network-engineering](https://github.com/topics/network-engineering) · [network-tools](https://github.com/topics/network-tools) · [network-topology](https://github.com/topics/network-topology) · [lldp](https://github.com/topics/lldp) · [cdp](https://github.com/topics/cdp) · [cisco](https://github.com/topics/cisco) · [electron](https://github.com/topics/electron) · [desktop-app](https://github.com/topics/desktop-app) · [macos](https://github.com/topics/macos) · [windows](https://github.com/topics/windows) · [thai](https://github.com/topics/thai)
+
 ## Credits
 
 Seruli is designed and developed by **9krits** — [9krits.com](https://9krits.com).
+
+## License
+
+Seruli is released under the [MIT License](LICENSE). Third-party components keep their own licenses.
+
+```text
+MIT License
+
+Copyright (c) 2026 9krits
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
