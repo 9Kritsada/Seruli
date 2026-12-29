@@ -35,3 +35,10 @@ test('simplified workspace fits a small desktop window and works in a light them
   await page.getByRole('button',{name:'Settings',exact:true}).click();await page.getByRole('button',{name:'Data & sync'}).click();
   await expect(page.getByRole('button',{name:'Export workspace'})).toBeVisible();
 });
+
+test('a newer release is offered beside the version and installs only when asked',async({page})=>{
+  await page.addInitScript(()=>{window.installs=0;window.seruli={load:async()=>({sites:[]}),onEvent:()=>{},checkUpdate:async()=>({available:true,current:'0.13.3',version:'0.14.0',installable:true}),installUpdate:async()=>{window.installs++;}};});
+  await page.goto('/');await expect(page.locator('#modal')).toContainText('Update 0.14.0');await expect(page.locator('#modal')).toContainText('0.13.3');
+  await page.locator('.close-modal').click();await page.getByRole('button',{name:'Update 0.14.0'}).click();
+  expect(await page.evaluate(()=>window.installs)).toBe(0);await page.getByRole('button',{name:'Update and restart'}).click();expect(await page.evaluate(()=>window.installs)).toBe(1);
+});

@@ -220,7 +220,10 @@ export function createCableDiscovery({state,api,esc,icon,refreshIcons,toast}){
     }catch(e){saveMessage=tr(e.message);update();}
   }
   async function copyText(value){
-    try{if(!navigator.clipboard?.writeText)throw Error('Clipboard unavailable.');await navigator.clipboard.writeText(value);toast('Report copied');}catch(e){toast(e.message);}
+    try{
+      if(api.writeClipboard)await api.writeClipboard(value);else if(navigator.clipboard?.writeText)await navigator.clipboard.writeText(value);else throw Error('Clipboard unavailable.');
+      toast('Report copied');
+    }catch(e){toast(e.message);}
   }
   async function createProject(){
     const field=document.getElementById('ct-new-name');

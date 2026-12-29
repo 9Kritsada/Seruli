@@ -6,7 +6,11 @@ A desktop app for network engineers on macOS and Windows. It keeps devices organ
 
 Download installers from [Releases](https://github.com/9Kritsada/Seruli/releases). The latest release there may be older than the code in this repository.
 
-The installers are not signed or notarized, so your operating system may warn before opening them.
+The macOS build is ad-hoc signed and not notarized, and the Windows installer is unsigned, so your operating system may warn before opening them. On macOS, open **System Settings → Privacy & Security** and choose **Open Anyway**.
+
+### Updates
+
+Seruli checks GitHub Releases each time it starts and offers a newer version in a dialog. **Update and restart** downloads it, verifies its SHA-256 checksum and installs it. On Windows the installer opens for you to finish. You can also check under **Settings → About**.
 
 Or run from source (Node.js 22 or later):
 
@@ -56,6 +60,10 @@ The legend shows link aggregation, fiber, CCTV fiber and UTP. The cable type is 
 
 Plug in the cable, choose the network adapter and press **Start test**. You get the switch name, port and VLAN from LLDP/CDP, checks for link, IP, gateway, DNS and Internet, and **Test speed**.
 
+#### Saving results
+
+Create a project on the **Results** tab, then choose it under **Save to** on the **Test** tab. Projects are your own folders and are not tied to Sites. Finished tests are saved automatically, with an optional LAN port name such as `LAN-F1-01`. The number counts up for the next test and duplicate names are pointed out. Results can be copied, deleted or exported as CSV.
+
 A speed test can use up to about 350 MB per run, against Cloudflare's public endpoint.
 
 Windows needs [Wireshark](https://www.wireshark.org/download.html) and [Npcap](https://npcap.com/#download) to capture LLDP/CDP.
@@ -72,6 +80,7 @@ Full details are in the [user guide](docs/guide.md).
 | --- | --- |
 | `workspace.json`: sites, known hosts, appearance, snippets, serial profiles | `credentials.json`: encrypted passwords and passphrases |
 | `topology.json`: network diagrams | `preferences.json`: language and setup state |
+| `cable-tests.json`: saved cable test results | `updates/`: the last downloaded update |
 | `artifacts/`: session logs and config snapshots | the data folder location and the linked Site file |
 
 The default data folder is `~/Library/Application Support/Seruli/` (macOS) or `%APPDATA%/Seruli/` (Windows).

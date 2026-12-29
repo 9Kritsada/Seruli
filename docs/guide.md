@@ -67,6 +67,7 @@ Open **Cable discovery**, choose a network adapter and press **Start test**. The
 - **Test speed** is a separate button measuring ping, jitter, download and upload against Cloudflare's public endpoint. It can use up to about 350 MB per run, and byte counters confirm that the traffic used the chosen adapter.
 - Cloudflare limits volume per IP, so after several runs in a row downloads may be paused for about an hour. Before wide distribution, check their terms or use your own server (`SERVER` in `electron/network-test.cjs`).
 - A computer's LAN port cannot measure PoE, cable length or termination.
+- To keep results, create a project on the **Results** tab and choose it under **Save to**. Finished tests are saved in `cable-tests.json` in the data folder; a test you stop is saved only if you press **Save result**.
 - The adapter list shows hardware names on macOS, and friendly name, speed and link state on Windows when the OS provides them. A wired adapter is preselected only when exactly one is connected, and your own choice is remembered. Capture never starts automatically.
 - **Quick**: stops 5 seconds after the first announcement, leaving a chance to see the other protocol.
 - **Full**: listens for the whole 30/60/90/120 seconds, for switches that send LLDP and CDP at different times. Results appear and are de-duplicated while listening, capped at 128 frames and 2 MiB.

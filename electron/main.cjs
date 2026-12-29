@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, Menu, shell, safeStorage, clipboard } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, Menu, shell, safeStorage, clipboard, net } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const crypto = require('node:crypto');
@@ -23,6 +23,7 @@ const {SitesFile}=require('./sites-file.cjs');
 const {restoreLegacyData}=require('./legacy-data.cjs');
 const {DataLocation,MANAGED}=require('./data-location.cjs');
 const {Preferences}=require('./preferences.cjs');
+const {Updater,installMac,installWindows,PAGE:RELEASES_PAGE}=require('./updater.cjs');
 let preferences,location,dataRoot,folderPlan=null;
 let sitesFile;const filePlans=new Map();
 const terminalText=import('../shared/terminal-text.mjs');
@@ -167,6 +168,20 @@ app.whenReady().then(async () => {
   handler('store:save', async (sites,revision) => (await sitesFile.save(sites,revision)).sites);
   // Release notes open once after an update; the version is recorded here, not taken from the page.
   handler('release:pending',()=>preferences.value.lastSeenVersion!==app.getVersion());
+  // net.fetch follows the system proxy, which plain Node fetch does not.
+  const updater=new Updater({current:app.getVersion(),dir:path.join(app.getPath('userData'),'updates'),fetch:(url,options)=>net.fetch(url,options)});
+  handler('update:check',()=>updater.check());
+  handler('update:page',()=>shell.openExternal(RELEASES_PAGE));
+  handler('update:cancel',()=>updater.cancel());
+  handler('update:install',async()=>{
+    if(!app.isPackaged)throw Error('Updates are installed only in the packaged app.');
+    if(updater.busy)return;updater.busy=true;
+    try{
+      const file=await updater.download(percent=>{if(win&&!win.isDestroyed())win.webContents.send('update:progress',percent);});
+      if(process.platform==='darwin')await installMac(file,path.resolve(process.execPath,'../../..'));else installWindows(file);
+      app.quit();
+    }finally{updater.busy=false;}
+  });
   handler('about:website',()=>shell.openExternal('https://9krits.com'));
   handler('release:seen',async()=>{await preferences.save({lastSeenVersion:app.getVersion()});return true;});
   handler('preferences:language',async language=>(await preferences.save({language})).language);

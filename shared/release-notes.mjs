@@ -5,6 +5,7 @@ export const releaseNotes=[
     item('improved','Easier on the eyes: the app around the terminal is now a calm neutral, while the terminal keeps the theme colours.','สบายตาขึ้น: ส่วนของแอปรอบ Terminal เป็นโทนกลาง ส่วน Terminal ยังใช้สีตาม Theme'),
     item('new','Cable discovery can save results to a project, with an optional LAN port name, and export them as CSV.','หน้าตรวจปลายสาย LAN บันทึกผลลงโปรเจกต์ได้ ใส่ชื่อพอร์ต LAN หรือไม่ก็ได้ และส่งออกเป็น CSV'),
     item('new','With a project chosen, finished tests are saved automatically, the port number counts up and duplicate names are pointed out.','เมื่อเลือกโปรเจกต์ไว้ ผลจะบันทึกเองหลังทดสอบเสร็จ เลขพอร์ตรันต่อให้ และเตือนเมื่อชื่อซ้ำ'),
+    item('new','Seruli checks GitHub for a newer version and can update itself.','ตรวจเวอร์ชันใหม่จาก GitHub และอัปเดตจากในแอปได้'),
     item('improved','The speed test dial now moves smoothly.','เข็มทดสอบความเร็วขยับลื่นขึ้น'),
   ]},
   {version:'0.13.1',date:'2026-12-29',items:[

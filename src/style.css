@@ -138,6 +138,8 @@ select:disabled { cursor: not-allowed; opacity: .55; }
 .sidebar-version { display: flex; align-items: center; justify-content: space-between; padding: 9px 10px 10px; color: var(--app-muted); font-size: var(--text-xs); }
 .sidebar-version > span:first-child { display: flex; align-items: center; gap: 6px; }
 .version-button { padding: 2px 6px; border: 0; border-radius: var(--radius-s); background: none; color: var(--app-muted); font: inherit; cursor: pointer; }
+.update-button { margin-left: auto; padding: 2px 8px; border: 0; border-radius: var(--radius-s); font: inherit; cursor: pointer; background: var(--app-accent-bg); color: var(--accent); font-weight: 600; }
+.update-button[hidden] { display: none; }
 .version-button:hover, .version-button:focus-visible { background: var(--app-selected); color: var(--app-fg); }
 .status-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--success-color); }
 

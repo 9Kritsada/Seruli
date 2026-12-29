@@ -116,6 +116,7 @@ export function renderSettings({ host, tab, esc, icon, refreshIcons, appearance,
   if (id === 'about') {
     panel.innerHTML = `<div class="set-card about-hero"><span class="brand-mark about-mark">${icon('audio-lines')}</span><h3>Seruli</h3><p>${tr('Network workspace for Serial console and SSH.')}</p><p class="about-version">${tr('Version {version}', { version: __APP_VERSION__ })}</p></div>`
       + task('globe', tr('Made by {name}', { name: '9krits' }), tr('Design and development of Seruli.'), `<button type="button" class="button primary" data-action="website">9krits.com ${icon('arrow-up-right')}</button>`)
+      + task('download', tr('Updates'), tr('Check GitHub for a newer version of Seruli.'), `<button type="button" class="button secondary" data-action="check-update">${tr('Check for updates')}</button>`)
       + task('notebook-pen', tr('What is new'), tr('What changed in each version of Seruli.'), `<button type="button" class="button secondary" data-action="release-notes">${tr('Release notes')}</button>`)
       + task('circle-help', tr('New to Seruli?'), tr('Watch the short welcome tour again.'), `<button type="button" class="button secondary" data-action="tour">${tr('Show tour')}</button>`);
   }
