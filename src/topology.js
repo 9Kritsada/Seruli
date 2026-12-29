@@ -14,7 +14,7 @@ export function createSiteTopology({state,api,esc,icon,refreshIcons,toast,openMo
  function enter(id){sequence++;loading=false;pendingSession='';query='';select(id||'');render();if(siteId)refresh();}
  function open(id){state.active='sites';state.view='topology';state.site=null;select(id||'');activate?.();render();if(siteId)refresh();}
  function calculate(){const current=doc?.siteId===siteId?doc:emptyTopology(siteId);fullGraph=graphForSite(site(),current,includeAll,{unfiltered:true});graph=graphForSite(site(),current,includeAll);layout=layoutGraph(graph,current.rootId,savedPositions(current));}
- const drawing=interactive=>topologySvg(graph,layout,{interactive,labels:diagramLabels(tr,locale()),portLabels});
+ const drawing=interactive=>topologySvg(graph,layout,{interactive,labels:diagramLabels(tr),portLabels});
  function render(){
   if(!siteId||!site()){if(siteId){siteId='';doc=null;sequence++;loading=false;}chooser();}else diagram();
   refreshIcons();

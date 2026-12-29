@@ -2,7 +2,7 @@
 import {esc,portKey,portLabel,deviceTypes} from './topology.mjs';
 
 export const NODE_W=170,NODE_H=116;
-const GAP_X=28,GAP_Y=88,HEAD=128,MARGIN=44,GRID_GAP=26,GRID_AFTER=5,ICON_MID=26;
+const GAP_X=28,GAP_Y=88,HEAD=148,MARGIN=44,GRID_GAP=26,GRID_AFTER=5,ICON_MID=26;
 const plain=key=>key,LEAF_WRAP=12;
 const END_DEVICES=['ap','camera','endpoint','server','other'],HALF={router:30,camera:40,ap:40,server:34,endpoint:30,cloud:46,other:36};
 /** Numeric order of interface names: 1/0/2 comes before 1/0/10. */
@@ -18,13 +18,8 @@ function coreScore(n,edges,byId){
 }
 
 /** Every word drawn on the diagram, so the screen and both exports can be translated alike. */
-export function diagramLabels(tr=plain,locale){
-  return {
-    locale,
-    title:tr('Network diagram'),note:tr('Saved snapshots, not live link status'),manual:tr('Added manually'),allManual:tr('All links added by hand'),unknown:tr('Speed not recorded'),recorded:tr('{speed} (entered by hand)'),parallel:tr('Parallel links'),aggregation:tr('Port channel'),
-    filtered:tr('Filtered view'),unlinked:tr('Not connected yet'),counts:tr('{devices} devices · {links} links'),latest:tr('Latest collection: {time}'),none:tr('No neighbor capture'),noIp:tr('IP not recorded'),
-    types:Object.fromEntries(deviceTypes.map(t=>[t.id,tr(t.label)])),
-  };
+export function diagramLabels(tr=plain){
+  return {aggregation:tr('Link Aggregation'),fiber:tr('Fiber 10G (Access / PoE)'),cctv:tr('Fiber CCTV'),utp:tr('UTP Uplink'),manual:tr('Added manually'),unlinked:tr('Not connected yet'),noIp:tr('IP not recorded'),types:Object.fromEntries(deviceTypes.map(t=>[t.id,tr(t.label)]))};
 }
 
 const byName=(a,b)=>(a.groupOrder??-1)-(b.groupOrder??-1)||(a.group||'').localeCompare(b.group||'',undefined,{numeric:true})||a.name.localeCompare(b.name,undefined,{numeric:true})||a.id.localeCompare(b.id);
@@ -92,7 +87,7 @@ export function layoutGraph(graph,rootId,positions=[]){
     const columns=Math.max(4,Math.floor((Math.max(left,900)-MARGIN*2)/(NODE_W+GAP_X)));unlinkedY=roots.length?bottom+66:HEAD+24;
     unlinked.forEach((n,i)=>natural.set(n.id,{id:n.id,x:MARGIN+(i%columns)*(NODE_W+GAP_X),y:unlinkedY+Math.floor(i/columns)*(NODE_H+22)}));
   }
-  // Centre a small diagram under the title instead of leaving it against the left edge.
+  // Centre a small diagram instead of leaving it against the left edge.
   if(natural.size){const xs=[...natural.values()].map(p=>p.x),shift=Math.round((940-(Math.max(...xs)+NODE_W-Math.min(...xs)))/2-Math.min(...xs));if(shift>0)for(const p of natural.values())p.x+=shift;}
   const saved=new Map(positions.filter(p=>typeof p.id==='string'&&[p.x,p.y].every(v=>Number.isFinite(v)&&v>=0&&v<=100000)).map(p=>[p.id,p]));
   const taken=nodes.map(n=>saved.get(n.id)).filter(Boolean),hits=(a,b)=>Math.abs(a.x-b.x)<NODE_W&&Math.abs(a.y-b.y)<NODE_H;
@@ -101,7 +96,7 @@ export function layoutGraph(graph,rootId,positions=[]){
     if(saved.size){while(taken.some(other=>hits(point,other)))point.x+=NODE_W+GAP_X;taken.push(point);}
     return point;
   });
-  return {positions:points,types:new Map(nodes.map(n=>[n.id,n.deviceType])),rootId:roots[0]||'',parents:parent,side,unlinked:new Set(unlinked.map(n=>n.id)),unlinkedY,width:Math.max(940,...points.map(p=>p.x+NODE_W+MARGIN)),height:Math.max(460,...points.map(p=>p.y+NODE_H+70))};
+  return {positions:points,types:new Map(nodes.map(n=>[n.id,n.deviceType])),rootId:roots[0]||'',parents:parent,side,unlinked:new Set(unlinked.map(n=>n.id)),unlinkedY,width:Math.max(940,...points.map(p=>p.x+NODE_W+MARGIN)),height:Math.max(460,...points.map(p=>p.y+NODE_H+MARGIN))};
 }
 
 /** Saved positions from the old left-to-right diagram would scramble this one. */
@@ -128,10 +123,16 @@ function deviceIcon(type,name=''){
   return rect(28,8,72,36,'#e2e8f0',7,`stroke="${accent}" stroke-width="2.5"`)+`<text x="64" y="34" text-anchor="middle" font-size="22" font-weight="700" fill="${accent}">?</text>`;
 }
 
-const SPEED={'100M':'#b45309','1G':'#1a73e8','10G':'#e37400','25G':'#e37400','40G':'#e37400','100G':'#e37400'};
-const UNKNOWN='#3c4043';
+const LINE={fiber:'#e37400',cctv:'#8430ce',utp:'#202124'};
 const aggregated=port=>/^po\d/.test(portKey(port));
-const fill=(text,values)=>text.replace(/\{(\w+)\}/g,(m,key)=>key in values?values[key]:m);
+
+/** Cable type is not reported by LLDP or CDP, so it is read from the ports, the speed entered by hand and the device names. */
+function linkType(edge,a,b){
+  const ends=[a,b],ports=[edge.portA,edge.portB];
+  const copper=ends.some(n=>END_DEVICES.includes(n?.deviceType)||n?.deviceType==='cloud')||['100M','1G'].includes(edge.speed);
+  const fiber=!copper&&(Boolean(edge.speed)||ports.some(v=>/^(te|twe|fo|hu)\d/.test(portKey(v))||aggregated(v)));
+  return !fiber?'utp':ends.some(n=>/cctv/i.test(n?.name||''))?'cctv':'fiber';
+}
 
 /** Orthogonal routes worked out from positions alone, so they follow a dragged device. */
 function routeEdges(graph,layout,at){
@@ -175,9 +176,11 @@ export function topologySvg(graph,layout,{interactive=false,labels=diagramLabels
     let top=n.id;for(let i=0;i<2000&&layout.parents?.has(top)&&groupOf(layout.parents.get(top))===group;i++)top=layout.parents.get(top);
     const key=group+'\n'+(layout.parents?.get(top)||'');if(!members.has(key))members.set(key,{group,ids:[]});members.get(key).ids.push(n.id);
   }
+  // One headroom for every floor, so floors on a row stay level; stacked port labels of a bundle need more.
+  const bandTop=48+13*(Math.max(1,...routes.map(r=>r.count))-1);
   const bands=[],banded=new Set();
   for(const {group,ids} of members.values()){
-    const own=ids.map(id=>at.get(id)),box={x1:Math.min(...own.map(p=>p.x))-12,y1:Math.min(...own.map(p=>p.y))-48,x2:Math.max(...own.map(p=>p.x))+NODE_W+12,y2:Math.max(...own.map(p=>p.y))+NODE_H+10};
+    const own=ids.map(id=>at.get(id)),box={x1:Math.min(...own.map(p=>p.x))-12,y1:Math.min(...own.map(p=>p.y))-bandTop,x2:Math.max(...own.map(p=>p.x))+NODE_W+12,y2:Math.max(...own.map(p=>p.y))+NODE_H+10};
     const intruder=layout.positions.some(p=>!ids.includes(p.id)&&p.x+NODE_W>box.x1&&p.x<box.x2&&p.y+NODE_H>box.y1&&p.y<box.y2)||bands.some(o=>o.x2>box.x1&&o.x1<box.x2&&o.y2>box.y1&&o.y1<box.y2);
     if(!intruder){bands.push({...box,group});ids.forEach(id=>banded.add(id));}
   }
@@ -188,11 +191,11 @@ export function topologySvg(graph,layout,{interactive=false,labels=diagramLabels
   const byHand=e=>e.protocols.every(v=>v==='Manual'),allByHand=routes.length>0&&routes.every(r=>byHand(r.edge));
   const tags=[];
   const links=routes.map(r=>{
-    const e=r.edge,color=SPEED[e.speed]||UNKNOWN,manual=!allByHand&&byHand(e);
+    const e=r.edge,color=LINE[linkType(e,byId.get(e.a),byId.get(e.b))],manual=!allByHand&&byHand(e);
     const text=[portLabels?portLabel(r.portA)+' ↔ '+portLabel(r.portB):'',e.speed?e.speed+'*':'',r.count>1&&r.index===0?'×'+r.count:''].filter(Boolean).join(' · ');
     const width=text.length*5.9+10;
     const channel=aggregated(r.portA)||aggregated(r.portB),drop=layout.parents?.has(r.b.id)&&!layout.side?.has(r.b.id)&&r.b.y>=r.a.y+NODE_H;
-    const ring=channel&&r.index===0?`<ellipse cx="${drop?r.b.x+NODE_W/2:r.label.x}" cy="${drop?r.b.y-13-r.count*13:r.label.y+11}" rx="${r.count*5+7}" ry="6" fill="none" stroke="#202124" stroke-width="1.6"/>`:'';
+    const ring=(channel||r.count>1)&&r.index===0?`<ellipse cx="${drop?r.b.x+NODE_W/2:r.label.x}" cy="${drop?r.b.y-13-r.count*13:r.label.y+11}" rx="${r.count*5+7}" ry="6" fill="none" stroke="#202124" stroke-width="1.6"/>`:'';
     if(text)tags.push(`<rect x="${r.label.x-width/2}" y="${r.label.y-9}" width="${width}" height="12" rx="3" fill="#fff" opacity=".94"/><text x="${r.label.x}" y="${r.label.y}" text-anchor="middle" font-size="10" fill="#3c4043" font-family="Menlo, Consolas, monospace">${esc(text)}</text>`);
     return `<g ${interactive?`data-topo-edge="${esc(e.id)}" class="topo-edge" role="button" tabindex="0" aria-label="${esc(byId.get(e.a)?.name+' '+e.portA+' to '+byId.get(e.b)?.name+' '+e.portB)}"`:''}><title>${esc(e.protocols.join(' + '))} · ${esc(portLabel(r.portA))} ↔ ${esc(portLabel(r.portB))}</title>${interactive?`<path class="topo-hit" d="${r.path}" fill="none" stroke="transparent" stroke-width="12"/>`:''}<path class="topo-line" d="${r.path}" fill="none" stroke="${color}" stroke-width="${channel?6:2.2}" stroke-linejoin="round" ${manual?'stroke-dasharray="7 4"':''}/>${channel?`<path d="${r.path}" fill="none" stroke="#fff" stroke-width="2.4" stroke-linejoin="round"/>`:''}<circle cx="${r.start.x}" cy="${r.start.y}" r="3" fill="${color}"/>${ring}</g>`;
   }).join('');
@@ -203,20 +206,22 @@ export function topologySvg(graph,layout,{interactive=false,labels=diagramLabels
     return `<g transform="translate(${v.x} ${v.y})" data-type="${esc(n.deviceType)}" ${interactive?`data-topo-node="${esc(n.id)}" class="topo-node${n.id===layout.rootId?' is-root':''}" tabindex="0" role="button" aria-label="${esc(n.name)}"`:''}><title>${esc(n.name+' · '+(n.address||labels.noIp)+' · '+kind)}</title><rect class="topo-frame" x="3" y="-4" width="${NODE_W-6}" height="${NODE_H}" rx="10" fill="#fff" fill-opacity="0" stroke="${n.kind==='neighbor'?'#9aa0a6':'none'}" ${n.kind==='neighbor'?'stroke-dasharray="5 4"':''}/><g transform="translate(${(NODE_W-128)/2} 0)">${deviceIcon(n.deviceType,n.name)}</g><text x="${NODE_W/2}" y="70" text-anchor="middle" font-size="12" font-weight="700" fill="#202124" font-family="Menlo, Consolas, monospace">${esc(shorten(n.name,25))}</text><text x="${NODE_W/2}" y="87" text-anchor="middle" font-size="11" fill="#5f6368">${esc(shorten(detail,30))}</text><text x="${NODE_W/2}" y="104" text-anchor="middle" font-size="11" font-weight="700" fill="#1a73e8" font-family="Menlo, Consolas, monospace">${esc(shorten(n.address||(n.deviceType==='cloud'?'':labels.noIp),28))}</text></g>`;
   }).join('');
 
-  // The legend lists only what this diagram actually shows.
-  const legend=[],seen=new Set();
-  for(const {edge,count,portA,portB} of routes){
-    const speed=SPEED[edge.speed]?edge.speed:'';
-    if(!seen.has('s'+(SPEED[speed]||''))){seen.add('s'+(SPEED[speed]||''));legend.push({color:SPEED[speed]||UNKNOWN,text:speed?fill(labels.recorded,{speed:['10G','25G','40G','100G'].includes(speed)?'10G+':speed}):labels.unknown});}
-    if(!allByHand&&byHand(edge)&&!seen.has('manual')){seen.add('manual');legend.push({color:UNKNOWN,text:labels.manual,dash:true});}
-    const channel=aggregated(portA)||aggregated(portB),kind=channel?'channel':count>1?'parallel':'';
-    if(kind&&!seen.has(kind)){seen.add(kind);legend.push({color:UNKNOWN,text:channel?labels.aggregation:labels.parallel,double:true});}
+  // The legend lists only the kinds of line this diagram actually shows.
+  const shown=new Map(),bundles=new Map();
+  for(const r of routes){
+    const type=linkType(r.edge,byId.get(r.edge.a),byId.get(r.edge.b)),channel=[r.portA,r.portB].find(aggregated);
+    shown.set(type,{color:LINE[type],text:labels[type]});
+    if(!allByHand&&byHand(r.edge))shown.set('manual',{color:LINE.utp,text:labels.manual,dash:true});
+    if(channel||r.count>1){const detail=[channel?portLabel(channel):'',r.count>1?'×'+r.count:''].filter(Boolean).join(' ');bundles.set(detail,LINE[type]);}
   }
-  let legendX=MARGIN;
-  const legendSvg=legend.map(item=>{const x=legendX;legendX+=item.text.length*6.6+62;return `<g transform="translate(${x} 90)"><path d="${item.double?'M0-3H26M0 3H26':'M0 0H26'}" stroke="${item.color}" stroke-width="2.4" ${item.dash?'stroke-dasharray="6 3"':''}/><text x="34" y="4" font-size="11" fill="#3c4043">${esc(item.text)}</text></g>`;}).join('');
+  const items=['fiber','cctv','utp','manual'].map(key=>shown.get(key)).filter(Boolean);
+  // One kind of bundle is named (Po1 ×2); several different ones share the plain title.
+  if(bundles.size){const [[detail,color]]=bundles;items.unshift({color,text:labels.aggregation+(bundles.size===1&&detail?' ('+detail+')':''),bundle:true});}
+  let legendX=MARGIN+20;
+  const entries=items.map(item=>{const x=legendX;legendX+=40+10+Math.ceil(item.text.length*7.3)+34;const line=item.bundle?`<path d="M0-4H40M0 4H40" stroke="${item.color}" stroke-width="2.6"/><ellipse cx="20" cy="0" rx="6" ry="12" fill="none" stroke="#202124" stroke-width="1.8"/>`:`<path d="M0 0H40" stroke="${item.color}" stroke-width="2.6" ${item.dash?'stroke-dasharray="7 4"':''}/>`;return `<g transform="translate(${x} 52)">${line}<text x="50" y="4" font-size="12" font-weight="700" fill="#202124" font-family="Menlo, Consolas, monospace">${esc(item.text)}</text></g>`;}).join('');
+  const width=Math.max(layout.width,legendX+MARGIN);
+  const legend=items.length?`<g class="topo-legend"><rect x="${MARGIN}" y="24" width="${legendX-MARGIN-14}" height="56" rx="6" fill="#f8f9fa" stroke="#e8eaed"/>${entries}<path d="M${MARGIN} 94H${width-MARGIN}" stroke="#e8eaed"/></g>`:'';
 
   const unlinked=layout.unlinked?.size&&layout.parents?.size?`<g><path d="M${MARGIN} ${layout.unlinkedY-30}H${layout.width-MARGIN}" stroke="#dadce0" stroke-dasharray="6 5"/><text x="${MARGIN}" y="${layout.unlinkedY-12}" font-size="12" font-weight="700" fill="#5f6368">${esc(labels.unlinked)}</text></g>`:'';
-  const width=Math.max(layout.width,legendX+MARGIN);
-  const latest=graph.captures.map(c=>c.capturedAt).sort().at(-1);
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${layout.height}" viewBox="0 0 ${width} ${layout.height}" font-family="Arial, Helvetica, sans-serif" ${interactive?'class="topology-svg" aria-label="Network topology graph"':''}><rect width="100%" height="100%" fill="#fff"/>${graph.location?`<text x="${MARGIN}" y="26" font-size="11" font-weight="700" letter-spacing="1" fill="#80868b">${esc(shorten(graph.location,80))}</text>`:''}<text x="${MARGIN}" y="52" font-size="22" font-weight="700" fill="#202124">${esc(shorten(graph.name,48))} — ${esc(labels.title)}</text><path d="M${MARGIN} 64h120" stroke="#1a73e8" stroke-width="4" stroke-linecap="round"/><text x="${width-MARGIN}" y="52" text-anchor="end" font-size="11" fill="#80868b">${esc((allByHand?labels.allManual+' · ':'')+labels.note)}${graph.filtered?' · '+esc(labels.filtered):''}</text>${legendSvg}${bandSvg}${unlinked}${links}<g pointer-events="none">${tags.join('')}</g>${nodes}<text x="${MARGIN}" y="${layout.height-20}" font-size="10" fill="#80868b">Seruli · ${esc(fill(labels.counts,{devices:graph.nodes.length,links:graph.edges.length}))} · ${esc(latest?fill(labels.latest,{time:new Date(latest).toLocaleString(labels.locale)}):labels.none)}</text></svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${layout.height}" viewBox="0 0 ${width} ${layout.height}" font-family="Arial, Helvetica, sans-serif" ${interactive?'class="topology-svg" aria-label="Network topology graph"':''}><rect width="100%" height="100%" fill="#fff"/>${legend}${bandSvg}${unlinked}${links}<g pointer-events="none">${tags.join('')}</g>${nodes}</svg>`;
 }

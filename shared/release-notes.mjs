@@ -11,6 +11,7 @@ export const releaseNotes=[
     item('new','New device drawings, and touchpad pinch or Ctrl/Cmd + scroll to zoom the diagram.','รูปอุปกรณ์ใหม่ และซูมผังได้ด้วยการจีบนิ้วบน Touchpad หรือ Ctrl/Cmd + scroll'),
     item('improved','SSH host key and legacy SSH questions now appear inside the app instead of a system dialog.','คำถามยืนยัน host key และ SSH แบบเก่าแสดงในแอปแทนหน้าต่างของระบบ'),
     item('new','Known hosts is in the sidebar, and saved keys can be removed there.','เมนูโฮสต์ที่รู้จักอยู่ในแถบข้าง และลบคีย์ที่บันทึกไว้ได้'),
+    item('improved','The diagram and its PNG/SVG export drop the title and footer; a legend shows link aggregation, fiber, CCTV fiber and UTP links, judged from port names, speed and device names.','ผังและไฟล์ PNG/SVG ตัดหัวเรื่องและข้อความท้ายออก มีคำอธิบายเส้น Link Aggregation, Fiber, Fiber CCTV และ UTP โดยอนุมานจากชื่อพอร์ต ความเร็ว และชื่ออุปกรณ์'),
     item('fixed','A device reported by both LLDP and CDP now appears once.','อุปกรณ์ที่ถูกรายงานทั้งจาก LLDP และ CDP แสดงเป็นตัวเดียวแล้ว'),
     item('note','Positions arranged by hand in the previous diagram are not carried over.','ตำแหน่งที่เคยลากจัดไว้ในผังแบบเก่าจะไม่ถูกนำมาใช้'),
     item('note','One speed test can use up to about 350 MB of data.','การวัดความเร็วหนึ่งครั้งใช้ข้อมูลได้สูงสุดประมาณ 350 MB'),

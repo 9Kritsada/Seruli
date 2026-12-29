@@ -1,117 +1,128 @@
-# คู่มือการใช้งาน Seruli
+# Seruli user guide
 
-[← กลับไปที่ README](../README.md)
+[← Back to README](../README.md)
 
-## การเชื่อมต่อและหน้าจอหลัก
+## Connections and main screens
 
-- **Sites**: สร้างงาน/ไซต์ ใส่สถานที่และบันทึก เพิ่มอุปกรณ์พร้อม IP/hostname, SSH port, username, ประเภท และ notes
-- **Serial console**: ตรวจหา COM port บน Windows หรือ `/dev/cu.*` บน macOS, refresh, เลือก baud rate และ data bits / stop bits / parity / flow control; ค่าเริ่มต้น 9600 8N1
-- **SSH** เชื่อมต่อด้วย password หรือ private key ที่มี passphrase ได้ เมื่อเชื่อมต่อครั้งแรกให้ตรวจ SHA-256 fingerprint กับผู้ดูแลหรือผ่าน Serial Console แล้วกด **Trust and connect** แอปจะจำกุญแจแยกตาม Site, IP/hostname, port และชนิดกุญแจ เปิด **Known hosts** ในแถบข้างเพื่อค้นหา คัดลอก หรือลบ fingerprint ที่บันทึกไว้ (เมื่อลบแล้ว การเชื่อมต่อครั้งถัดไปจะให้ตรวจยืนยันใหม่) คำถามยืนยันทั้งหมดแสดงในหน้าต่างของแอป กด Cancel, Esc หรือปิดแท็บถือเป็นการปฏิเสธ
-- **เมื่อ SSH host key เปลี่ยน** Seruli จะแสดงค่าเดิมและค่าใหม่ก่อนส่งข้อมูลล็อกอิน ถ้าตรวจสอบกับผู้ดูแลหรือผ่าน Serial Console แล้วว่าค่าใหม่ถูกต้อง ให้กด **Replace and connect** หากเป็นกุญแจอีกชนิด ให้กด **Add and connect** เพื่อเก็บทั้งสองชนิด กด **Cancel** ถ้ายังยืนยันไม่ได้
-- **SSH กับอุปกรณ์รุ่นเก่า** เมื่อเจรจาด้วยค่ามาตรฐานไม่สำเร็จ แอปจะขออนุญาตใช้ **Retry with legacy SSH** เฉพาะหมวดที่จำเป็น อัลกอริทึมเก่าอาจมีความปลอดภัยต่ำกว่า ใช้เฉพาะกับอุปกรณ์ที่ตรวจสอบแล้ว การอนุญาตมีผลในแท็บนั้นรวมถึง Reconnect หากต้องการใช้ในแท็บใหม่ด้วย ให้เลือก **Remember this setting for this device after login** ในหมวดที่ต้องการ แอปจะจำเฉพาะอัลกอริทึมที่ใช้สำเร็จกับกุญแจนั้น ยกเลิกได้ที่ **Known hosts → Reset legacy settings**
-- **Terminal**: หลายแท็บ, ANSI terminal, resize, disconnect และบันทึก output เป็นไฟล์
-- **Appearance**: เปิดจาก sidebar หรือไอคอนตั้งค่าบนแถบ Terminal ปรับฟอนต์ 10–24 px (ค่าเริ่มต้น 12 px), line spacing 1.1–1.6 และธีม 12 แบบ ทั้งมืด/สว่าง พร้อม live preview ก่อน Save appearance ค่าที่บันทึกมีผลกับทุกแท็บและจำไว้หลังปิดแอป
-- **Network highlights**: เน้นสี IPv4/IPv6, MAC address, interface และสถานะ up/down/error เปิด/ปิดได้ใน Appearance สีเป็นเพียงชั้นแสดงผล ไม่แทรก ANSI เพิ่มในข้อมูลจากอุปกรณ์หรือไฟล์ log
-- **Workspace**: ค้นหา Site/IP ด้วย Cmd/Ctrl K, import/export JSON และเก็บข้อมูลไว้ในเครื่อง
+- **Sites**: create a job or site with a location and notes, then add devices with IP/hostname, SSH port, username, type and notes.
+- **Serial console**: lists COM ports on Windows or `/dev/cu.*` on macOS, with refresh, baud rate, data bits, stop bits, parity and flow control. The default is 9600 8N1.
+- **SSH**: sign in with a password or a private key (with passphrase). On the first connection, verify the SHA-256 fingerprint with the administrator or over the serial console, then choose **Trust and connect**. Keys are remembered per site, IP/hostname, port and key type. Open **Known hosts** in the sidebar to search, copy or remove saved fingerprints (after removal, the next connection asks you to verify again). All of these questions appear inside the app; Cancel, Esc or closing the tab refuses.
+- **When an SSH host key changes**, Seruli shows the saved and presented values before sending any login data. If you have confirmed that the new value is correct, choose **Replace and connect**. For a different key type, **Add and connect** keeps both. Choose **Cancel** if you cannot confirm it.
+- **Older devices**: when the usual settings cannot be negotiated, the app asks before **Retry with legacy SSH**, only for the category that needs it. Older algorithms can offer weaker protection; use them only with devices you have checked. The approval applies to that tab, including Reconnect. To use it in new tabs, tick **Remember this setting for this device after login**; only the algorithms that succeeded with that key are remembered. Undo this at **Known hosts → Reset legacy settings**.
+- **Terminal**: multiple tabs, ANSI terminal, resize, disconnect and saving output to a file.
+- **Appearance**: open it from the sidebar or the settings icon on the terminal bar. Font size 10–24 px (default 12 px), line spacing 1.1–1.6 and 12 dark and light themes, with a live preview before **Save appearance**. Saved values apply to every tab and persist after restart.
+- **Network highlights**: colours IPv4/IPv6, MAC addresses, interfaces and up/down/error states; switch it on or off in Appearance. It is a display layer only and adds no ANSI codes to device data or log files.
+- **Workspace**: search sites and IPs with Cmd/Ctrl K, import and export JSON; data stays on your computer.
 
-การตั้งค่า Appearance ถูกเก็บใน `settings` ของ `workspace.json` แยกจาก Sites การนำเข้า/ส่งออก Sites จะไม่เปลี่ยนธีมหรือขนาดตัวอักษร Workspace รุ่นเก่าที่ไม่มี settings จะใช้ Seruli Dark, 12 px และ line spacing 1.2 โดยอัตโนมัติ สีเน้นทำงานใน normal console buffer; โปรแกรมเต็มจอที่ใช้ alternate screen จะแสดงสีเดิมจากโปรแกรมนั้น
+Appearance settings are stored under `settings` in `workspace.json`, separately from Sites, so importing or exporting Sites does not change the theme or font size. Older workspaces without settings use Seruli Dark, 12 px and 1.2 line spacing. Highlighting works in the normal console buffer; full-screen programs that use the alternate screen keep their own colours.
 
-## จัดลำดับอุปกรณ์และแยกตามตึก
+## Ordering devices and grouping by building
 
-- จับไอคอนจุดด้านหน้าชื่ออุปกรณ์แล้วลาก วางครึ่งบนของแถวเพื่อแทรกก่อน หรือครึ่งล่างเพื่อแทรกหลัง
-- กด **New group** ใน Site ตั้งชื่ออาคาร/ชั้น/พื้นที่ แล้วลากอุปกรณ์ไปที่หัวกลุ่ม พื้นที่ว่าง หรือแถวในกลุ่มนั้น
-- เลือกกลุ่มได้จากช่อง **Building / group** ใน Add/Edit device และกด + ที่หัวกลุ่มเพื่อเพิ่มอุปกรณ์เข้ากลุ่มโดยตรง
-- พับ/ขยายกลุ่มได้จากชื่อกลุ่ม และลากจุดด้านหน้าหัวกลุ่มเพื่อจัดลำดับตึก
-- เมื่อโฟกัสจุดจับ กดลูกศรขึ้น/ลงเพื่อจัดลำดับได้ด้วยคีย์บอร์ด
-- การลบกลุ่มย้ายอุปกรณ์ไป **Ungrouped** ไม่ลบอุปกรณ์หรือค่าการเชื่อมต่อ
-- การลากถูกปิดชั่วคราวขณะค้นหา ให้ล้างคำค้นก่อนจัดลำดับ เพื่อไม่ให้สับสนกับแถวที่ถูกซ่อน
-- ลำดับและกลุ่มบันทึกใน workspace และ Export/Import JSON; สถานะพับกลุ่มใช้เฉพาะขณะเปิดแอป
-- ข้อมูล Site รุ่นเก่าจะคงลำดับอุปกรณ์เดิมทั้งหมดและอยู่ใน Ungrouped จนกว่าจะเลือกตึก
+- Drag the dots in front of a device name. Drop on the upper half of a row to insert before it, or the lower half to insert after it.
+- Choose **New group** in a site, name the building, floor or area, then drag devices onto the group heading, its empty space or one of its rows.
+- A group can also be picked in **Building / group** in Add/Edit device, or press + on the group heading to add a device to it.
+- Collapse or expand a group from its name; drag the dots on the heading to reorder buildings.
+- With a drag handle focused, the up and down arrows reorder from the keyboard.
+- Deleting a group moves its devices to **Ungrouped**; devices and connection settings are not deleted.
+- Dragging is disabled while searching, so clear the search before reordering.
+- Order and groups are saved in the workspace and in Export/Import JSON. Collapsed state lasts only while the app is open.
+- Older site data keeps its device order and stays under Ungrouped until you choose a building.
 
-## Auto Log, Config snapshots และ Snippets
+## Auto log, config snapshots and snippets
 
-**Auto Session Log** เปิดเป็นค่าเริ่มต้นในฟอร์มเชื่อมต่อ ปิดได้โดยเอาเครื่องหมาย Auto log this session ออก บันทึก output จริงจาก Serial/SSH ใน backend โดยไม่ติดข้อจำกัด scrollback หรือบัฟเฟอร์ Save log บนหน้าจอ ไม่บันทึกรหัสผ่านที่ใช้ยืนยันตัวตนหรือ keystrokes จากแอป แต่ข้อความที่อุปกรณ์ echo กลับ รวมถึง config ที่มี secrets จะปรากฏใน log ตามจริง
+**Auto Session Log** is on by default in the connection form; untick **Auto log this session** to turn it off. It records real Serial/SSH output in the backend, without the scrollback or on-screen Save log limits. It does not record authentication passwords or keystrokes from the app, but anything the device echoes back, including configs containing secrets, appears in the log.
 
-ไฟล์อยู่ใต้ `<โฟลเดอร์ข้อมูล>/artifacts/logs/site-…/device-…/YYYY-MM-DD/` พร้อม metadata เวลาเริ่ม/จบและสถานะ ในเมนู **Logs & backups → Session logs** สามารถเปิดดูและ Export raw log ได้ การ Preview จำกัด 2 MiB แรก ส่วนไฟล์จริงบันทึกต่อเนื่องจนจบ session และ flush ตอนปิดแอป หากแอปหยุดผิดปกติ log ครั้งนั้นแสดงสถานะ interrupted ไม่มีระบบลบ log อัตโนมัติ ควรจัดการพื้นที่เก็บตามการใช้งาน
+Files are kept under `<data folder>/artifacts/logs/site-…/device-…/YYYY-MM-DD/` with start and end times and status. Open them or **Export raw log** at **Logs & backups → Session logs**. Preview is limited to the first 2 MiB; the file itself is recorded until the session ends and flushed when the app closes. If the app stops unexpectedly, that log is marked interrupted. Logs are never deleted automatically, so manage disk space yourself.
 
-**Config Backup:** บน Terminal ที่เชื่อมต่อและอยู่ที่ prompt พร้อมรับคำสั่ง กด Backup config เลือก Cisco IOS/IOS XE, NX-OS, Aruba AOS-CX, Junos หรือ Custom แล้วตรวจคำสั่งก่อน Run capture แอปส่งทีละคำสั่ง รอ prompt และใช้ output ของคำสั่งสุดท้ายเป็น snapshot เปิดให้ตรวจ/แก้ไขก่อนตั้งชื่อ Before/After และ Save snapshot การปิด paging มีผลกับ session นั้น ไม่ได้ restore paging ให้อัตโนมัติ ควรใช้สิทธิ์และ operational/EXEC mode ที่เหมาะสมกับอุปกรณ์
+**Config backup**: on a connected terminal waiting at a prompt, choose **Backup config**, pick Cisco IOS/IOS XE, NX-OS, Aruba AOS-CX, Junos or Custom, and review the commands before **Run capture**. Commands are sent one at a time, each waiting for the prompt, and the output of the last command becomes the snapshot. Review or edit it, name it Before or After, then **Save snapshot**. Disabling paging affects that session and is not restored automatically. Use the privilege level and operational/EXEC mode your device requires.
 
-หากเจอ pager, คำสั่งถูกปฏิเสธ, output เกิน 4 MiB, หลุด หรือรอเกิน 30 วินาทีต่อคำสั่ง จะหยุดและไม่สร้าง snapshot บางส่วน Cancel task หยุดการเก็บผล ไม่ได้ส่ง Ctrl+C ไปอุปกรณ์ อาจต้องกลับไปจัดการคำสั่ง/pager และรอ prompt ด้วยตนเอง อีกวิธีคือ New snapshot เพื่อวาง config ด้วยตนเอง
+Capture stops without saving a partial snapshot on a pager, a rejected command, output over 4 MiB, a disconnect or more than 30 seconds waiting for one command. **Cancel task** stops collecting but does not send Ctrl+C to the device, so you may need to finish the command or pager yourself. Alternatively use **New snapshot** and paste the config.
 
-**Compare:** เปิด Logs & backups → Config snapshots เลือก Before/After แล้ว Compare สีแดงคือบรรทัดที่เอาออก สีเขียวคือเพิ่มใหม่ เปรียบเทียบรวม whitespace/indentation ไม่เปลี่ยนไฟล์ต้นฉบับ หากบล็อกที่เปลี่ยนมีขนาดใหญ่มากจะแสดงเป็นบล็อกแทนที่ Preview จำกัด 5,000 แถว สามารถ Export snapshot ฉบับเต็มได้
+**Compare**: open **Logs & backups → Config snapshots**, choose Before and After, then **Compare**. Red lines were removed and green lines added. Whitespace and indentation count, and the originals are not changed. Very large changed blocks are shown as a replaced block. Preview is limited to 5,000 rows; export the snapshot for the full content.
 
-**Snippets:** เมนู Command snippets มีคำสั่งตัวอย่างแยก vendor และสร้าง/แก้ไข/ลบ preset ของตัวเองได้ ใน Terminal กด Snippets เลือก session ตรวจคำสั่ง แล้วกด Send commands ไม่มีการส่งคำสั่งเมื่อเพียงเปิดหน้าตัวอย่าง ระหว่าง task แอปพักการพิมพ์ลง terminal เพื่อไม่ให้คำสั่งปะปน คำสั่งที่ถามตอบแบบ interactive เช่น enable/password หรือยืนยัน reload ควรใช้ terminal โดยตรง
+**Snippets**: **Command snippets** has vendor examples, and you can create, edit and delete your own. In a terminal choose **Snippets**, pick the session, review the commands and **Send commands**. Opening a preview sends nothing. Typing into the terminal is paused during a task. Use the terminal directly for interactive commands such as enable/password or a reload confirmation.
 
-Snippets อยู่ใน `workspace.json` ส่วน logs/snapshots อยู่ใน `artifacts` ทั้งหมดเก็บในเครื่องและไม่ได้เข้ารหัส เนื้อหาเหล่านี้ไม่รวมใน Export Sites JSON สำรองทั้งโฟลเดอร์ข้อมูล หากต้องการย้ายประวัติและ snippets ไปเครื่องอื่น Site grouping และ known-host fingerprints ไม่เปลี่ยนตามการสร้าง snapshot
+Snippets are stored in `workspace.json`, and logs and snapshots in `artifacts`. All stay on your computer, unencrypted, and are not part of Export Sites JSON. Back up the whole data folder to move history and snippets to another computer.
 
-ตรวจ workflow ใหม่กับ Electron และ SSH server ชั่วคราว: `npm run test:workflows`
+Check these workflows against a temporary SSH server with `npm run test:workflows`.
 
-คำสั่งต้นแบบอ้างอิงเอกสารผู้ผลิต: [Cisco terminal length](https://www.cisco.com/c/en/us/td/docs/ios/fundamentals/command/reference/cf_book/cf_s5.html), [Aruba AOS-CX CLI](https://www.arubanetworks.com/techdocs/AOS-CX/10.07/PDF/5200-7834.pdf), [Junos screen-length](https://www.juniper.net/documentation/us/en/software/junos/cli-reference/topics/ref/command/set-cli-screen-length-junos-cli.html) และ [Junos configuration display](https://www.juniper.net/documentation/us/en/software/junos/cli/topics/topic-map/junos-configuartion-viewing.html) โปรไฟล์ยังไม่ได้ทดสอบกับ switch จริงทุกยี่ห้อ/เวอร์ชัน
+Vendor references for the command profiles: [Cisco terminal length](https://www.cisco.com/c/en/us/td/docs/ios/fundamentals/command/reference/cf_book/cf_s5.html), [Aruba AOS-CX CLI](https://www.arubanetworks.com/techdocs/AOS-CX/10.07/PDF/5200-7834.pdf), [Junos screen-length](https://www.juniper.net/documentation/us/en/software/junos/cli-reference/topics/ref/command/set-cli-screen-length-junos-cli.html) and [Junos configuration display](https://www.juniper.net/documentation/us/en/software/junos/cli/topics/topic-map/junos-configuartion-viewing.html). The profiles have not been tested on every vendor's hardware or firmware.
 
-## Credential Profiles, Reconnect และ Terminal tools
+## Credential profiles, reconnect and terminal tools
 
-- เปิด **Connection profiles → New credential** เพื่อบันทึก username/password หรือ private key path พร้อม passphrase แล้วเลือกใช้ร่วมกับหลายอุปกรณ์ได้จาก Add/Edit device หรือหน้าต่าง SSH ไม่ส่ง secret ที่บันทึกกลับไปยัง renderer ช่อง secret ว่างตอนแก้ไขหมายถึงใช้ค่าเดิม
-- Secret ใช้ [Electron safeStorage](https://www.electronjs.org/docs/latest/api/safe-storage/) ซึ่งอาศัย Keychain บน macOS และ DPAPI บน Windows หากระบบเข้ารหัสไม่พร้อมจะไม่อนุญาตให้บันทึก ไม่มี plaintext fallback โปรไฟล์ผูกกับ OS account/เครื่อง ไม่สามารถนำ ciphertext ไปปลดล็อกบนเครื่องใหม่ได้ ให้สร้าง credentials ใหม่เมื่อย้ายเครื่อง แอป Mac ที่ยังไม่ signed อาจถามสิทธิ์ Keychain อีกครั้งเมื่ออัปเดต การเข้ารหัสนี้ไม่ได้ป้องกันทุกโปรแกรมที่ทำงานด้วย OS user เดียวกัน
-- Site export มีเพียง credential ID อ้างอิง ไม่รวม username/password ของ profile หรือ encrypted vault ข้อมูลชื่อ profile/username/key path เป็น metadata ที่ไม่ได้เข้ารหัส จึงไม่ควรตั้งชื่อ profile เป็นข้อมูลลับ ไฟล์ private key ต้นฉบับยังต้องอยู่ที่ path ที่เลือก
-- บันทึก **Serial profiles** จากหน้าต่าง Serial ได้ทั้ง port, baud, data bits, stop bits, parity และ flow control หาก adapter มี serial number แอปใช้ตัวตน USB นั้นค้นหา port ใหม่ ไม่เลือก adapter อื่นแทนเมื่อหาไม่พบหรือซ้ำกัน ให้เลือก port เองอย่างชัดเจน โปรไฟล์อยู่ใน workspace แยกจาก Sites export
-- กด **Reconnect** บน terminal ที่หลุดเพื่อเชื่อมต่อใหม่โดยเก็บประวัติเดิม ใช้ credential profile ล่าสุด หรือค่า manual ใน RAM ไม่ส่งคำสั่ง/snippet เก่าซ้ำ แต่ละครั้งมี Auto log แยกใหม่ เลือก **Reconnect if connection drops** ก่อน Connect เพื่อทดลองใหม่หลัง 2/4/8 วินาที สูงสุด 3 ครั้ง นับใหม่เมื่อเชื่อมต่อเสถียรครบ 30 วินาที หยุดเมื่อ authentication/host-key verification ผิดพลาด กด **Stop retry** เพื่อยกเลิกได้
-- **Send break** สำหรับ Serial ต้องกดยืนยันก่อนส่งสัญญาณ break 250 ms; ยังต้องทดสอบกับ adapter และ switch จริง
-- **Find** หรือ Cmd/Ctrl F ค้นหาข้อความแบบ literal ใน terminal scrollback 10,000 บรรทัด มี Match case, Previous/Next, Enter/Shift Enter และ Escape สีค้นหาพัก network highlights ของ pane นั้นชั่วคราว ไม่แก้ output หรือ log
-- **Split view** เลือกสอง session ที่เปิดอยู่ แยก input ของแต่ละ pane ลากเส้นแบ่งเพื่อปรับความกว้าง หรือโฟกัสเส้นแบ่งแล้วกดลูกศร/Home กด **Single terminal view** เพื่อกลับโดยไม่ตัดการเชื่อมต่อ การแบ่งหน้าจอและคำค้นไม่ถูกบันทึกข้ามการเปิดแอป
+- **Connection profiles → New credential** saves a username with a password, or a private key path with passphrase, to share between devices from Add/Edit device or the SSH form. Saved secrets are never sent back to the window. An empty secret field when editing keeps the existing value.
+- Secrets use [Electron safeStorage](https://www.electronjs.org/docs/latest/api/safe-storage/) (Keychain on macOS, DPAPI on Windows). If system encryption is unavailable, saving is refused; there is no plaintext fallback. Profiles are tied to the OS account and computer, so create them again on a new machine. An unsigned Mac app may ask for Keychain access again after an update. This encryption does not protect against every program running as the same OS user.
+- Site export contains only the credential ID, never the profile's username, password or vault. Profile name, username and key path are unencrypted metadata, so do not put secrets in a profile name. The private key file must stay at the chosen path.
+- **Serial profiles** save port, baud, data bits, stop bits, parity and flow control. If the adapter has a serial number, it is used to find the port again. No other adapter is substituted when it is missing or ambiguous; choose the port yourself. Profiles live in the workspace, outside Site export.
+- **Reconnect** on a dropped terminal keeps the history and uses the latest credential profile, or the manual values held in RAM. Old commands and snippets are not resent, and each attempt gets its own auto log. **Reconnect if connection drops** retries after 2, 4 and 8 seconds, up to 3 times; the count resets after 30 stable seconds. It stops on authentication or host key failure, or when you choose **Stop retry**.
+- **Send break** (Serial) asks for confirmation, then sends a 250 ms break. It still needs testing with real adapters and switches.
+- **Find** (Cmd/Ctrl F) searches the 10,000-line scrollback literally, with Match case, Previous/Next, Enter/Shift+Enter and Escape. Network highlights pause in that pane while searching.
+- **Split view** shows two open sessions with separate input. Drag the divider, or focus it and use the arrows or Home. **Single terminal view** returns without disconnecting. Layout and search terms are not saved between launches.
 
-## Cable discovery — ค้นหา Switch/Port โดยไม่ใช้ SSH
+## Cable discovery: find the switch and port without SSH
 
-เปิด **Cable discovery** → เลือกการ์ดเครือข่าย → กด **Start test / เริ่มทดสอบ** แอปตรวจตามลำดับ Link, Switch port, IP, Gateway, DNS และ Internet พร้อมสรุปผ่าน/ไม่ผ่าน ส่วน Switch port ใช้ LLDP/CDP จากสาย Ethernet โดยตรง ไม่ส่งคำสั่งไป Switch
+Open **Cable discovery**, choose a network adapter and press **Start test**. The app checks Link, Switch port, IP, Gateway, DNS and Internet in order and summarises pass or fail. The switch port comes from LLDP/CDP on the Ethernet cable; nothing is sent to the switch.
 
-- การตรวจ Gateway/DNS/Internet ส่งข้อมูลจริงผ่านการ์ดที่เลือก (ping, DNS query และ HTTPS ไป `speed.cloudflare.com`) เฉพาะเมื่อกดเริ่ม
-- **Test speed** แยกปุ่ม วัด Ping, Jitter, Download, Upload กับ endpoint สาธารณะของ Cloudflare ใช้ข้อมูลสูงสุดประมาณ 350 MB ต่อครั้ง และตรวจ byte counter ว่าข้อมูลผ่านการ์ดที่เลือกจริง
-- Cloudflare จำกัดปริมาณต่อ IP หากทดสอบติดกันหลายครั้ง ดาวน์โหลดอาจถูกพักราว 1 ชั่วโมง ก่อนแจกจ่ายในวงกว้างควรตรวจเงื่อนไขการใช้บริการ หรือเปลี่ยนเป็น server ของตัวเอง (`SERVER` ใน `electron/network-test.cjs`)
-- พอร์ต LAN ของคอมพิวเตอร์วัด PoE, ความยาวสาย และการเข้าหัวไม่ได้
+- Gateway, DNS and Internet checks send real traffic through the chosen adapter (ping, a DNS query and HTTPS to `speed.cloudflare.com`), only after you press Start.
+- **Test speed** is a separate button measuring ping, jitter, download and upload against Cloudflare's public endpoint. It can use up to about 350 MB per run, and byte counters confirm that the traffic used the chosen adapter.
+- Cloudflare limits volume per IP, so after several runs in a row downloads may be paused for about an hour. Before wide distribution, check their terms or use your own server (`SERVER` in `electron/network-test.cjs`).
+- A computer's LAN port cannot measure PoE, cable length or termination.
+- The adapter list shows hardware names on macOS, and friendly name, speed and link state on Windows when the OS provides them. A wired adapter is preselected only when exactly one is connected, and your own choice is remembered. Capture never starts automatically.
+- **Quick**: stops 5 seconds after the first announcement, leaving a chance to see the other protocol.
+- **Full**: listens for the whole 30/60/90/120 seconds, for switches that send LLDP and CDP at different times. Results appear and are de-duplicated while listening, capped at 128 frames and 2 MiB.
+- Preparing the adapter, waiting for macOS permission, listening and summarising are shown separately. Timing starts once the capture has actually opened. **Stop** keeps what was received.
+- If you change pages or reload, you return to the running search; a second capture is not started.
+- The main result shows **Switch / Port / VLAN**, then management IP and port description, with chassis/source MAC, platform, timestamp and TTL on demand. Missing fields show **Not advertised**, and results older than their TTL ask for a new scan.
+- **Copy report** copies the advertised data, marked as a live capture or an imported file, with no passwords or credential profiles.
+- **Advanced → Open LLDP/CDP PCAP** reads a classic Ethernet PCAP up to 2 MiB, even without capture permission or driver. Export PCAPNG as pcap from Wireshark first. Ethernet and 802.1Q/QinQ are supported; raw IP and loopback captures are not.
 
-- รายการ adapter แสดงชื่อ hardware บน macOS และ friendly name/ความเร็ว/link state บน Windows เมื่อ OS ให้ข้อมูลได้ แนะนำการ์ดแบบมีสายให้อัตโนมัติเฉพาะเมื่อพบตัวที่เชื่อมต่ออยู่เพียงตัวเดียว และจำตัวที่เลือกเองไว้ ไม่เริ่มจับข้อมูลอัตโนมัติ
-- **Quick**: เมื่อได้ประกาศแรก จะเก็บข้อมูลต่ออีก 5 วินาทีแล้วจบ เพื่อให้มีโอกาสเห็นอีก protocol
-- **Full**: ฟังจนครบ 30/60/90/120 วินาที เหมาะกับการเก็บทั้ง LLDP และ CDP ที่ส่งประกาศคนละช่วงเวลา ผลทยอยแสดงและ deduplicate ระหว่างฟัง โดยมีเพดาน 128 เฟรมและขนาดข้อมูล 2 MiB ต่อครั้ง
-- แยกสถานะเตรียม adapter, รอสิทธิ์จาก macOS, กำลังฟัง และกำลังสรุปผล เริ่มนับเวลาหลังได้รับ PCAP header ซึ่งแสดงว่าตัวรับเปิดสำเร็จแล้ว Stop เก็บผลที่รับได้ก่อนหยุดไว้
-- เปลี่ยนหน้าหรือ reload renderer แล้วกลับมาควบคุมการค้นหาที่ยังทำงานอยู่ได้จากสถานะใน backend ไม่สร้างตัวจับแพ็กเก็ตซ้อน
-- ผลหลักแสดง **Switch / Port / VLAN** ส่วน management IP และ port description อยู่ถัดลงมา รายละเอียด chassis/source MAC, platform, timestamp และ TTL เปิดดูเพิ่มได้ ข้อมูลที่ไม่ได้ประกาศแสดง Not advertised; ผล live ที่เกิน TTL จะแสดงให้สแกนใหม่
-- **Copy report** คัดลอกข้อมูลประกาศพร้อมระบุว่าเป็น live capture หรือ historical import ไม่มีรหัสผ่าน/credential profile รวมอยู่
-- **Advanced → Open LLDP/CDP PCAP** อ่าน classic Ethernet PCAP สูงสุด 2 MiB ได้แม้เครื่องยังไม่มีสิทธิ์/driver สำหรับจับข้อมูลสด สำหรับ PCAPNG ให้ export เป็น pcap ใน Wireshark ก่อน รองรับ Ethernet, 802.1Q/QinQ ไม่รับ raw IP/loopback captures
+**macOS** uses the built-in tcpdump. Without BPF permission the system is asked for that run only; the app never receives or stores your password and does not permanently change `/dev/bpf*`. The helper streams only over `127.0.0.1` with a random per-search token, writes no packet files as root, has a time-limit watchdog and reads only a cancellation marker in a private temporary directory.
 
-**macOS** ใช้ tcpdump ที่มากับ OS หากบัญชีไม่มีสิทธิ์ BPF จะขอสิทธิ์จากระบบเฉพาะครั้งนั้น แอปไม่รับ/เก็บ password และไม่แก้สิทธิ์ `/dev/bpf*` ถาวร ตัวช่วยส่งข้อมูลผ่าน TCP บน `127.0.0.1` เท่านั้น พร้อม token สุ่มเฉพาะการค้นหาที่ backend ตรวจสอบก่อนอ่าน PCAP ไม่มีการส่งออกไปเครือข่ายภายนอกหรือเขียนไฟล์ packet ด้วย root ตัวช่วยมี watchdog จำกัดเวลาและอ่านเพียง cancellation marker ใน private temporary directory
+**Windows** needs [Wireshark](https://www.wireshark.org/download.html) with [Npcap](https://npcap.com/#download); no driver is bundled. If Npcap is restricted to administrators, give your account capture access. When OS adapter details cannot be read, adapters can still be chosen from the capture inventory.
 
-**Windows** ต้องติดตั้ง [Wireshark](https://www.wireshark.org/download.html) พร้อม [Npcap](https://npcap.com/#download) แอปไม่ได้ bundle driver หากติดตั้ง Npcap แบบจำกัดเฉพาะผู้ดูแล ต้องจัดสิทธิ์ capture ให้บัญชีหรือใช้สิทธิ์ที่เหมาะสม เมื่อ metadata จาก OS อ่านไม่ได้ จะยังเลือก adapter จาก capture inventory ได้
+The switch must send LLDP or CDP on that port, and the driver or dock must pass those frames. If nothing is found, check the adapter, try Full for 120 seconds and try plugging in directly. No announcements and unreadable frames are reported differently, and neither is taken to mean the cable is faulty. If you press Stop while the permission window is open, cancel that window too.
 
-Switch ต้องเปิด LLDP transmit หรือ CDP บนพอร์ตนั้น และ driver/dock ต้องรับเฟรมดังกล่าวได้ หากไม่พบ ให้ตรวจ adapter, ลอง Full 120 วินาที และลองเสียบตรง ข้อความจะแยกกรณีไม่มีประกาศกับมีเฟรมที่อ่านไม่ได้ ไม่สรุปว่าสายเสีย หากกด Stop ขณะหน้าต่างขอสิทธิ์ยังเปิดอยู่ ให้กด Cancel ในหน้าต่างนั้นด้วย
+The results are what the neighbour claims about itself; they are not authenticated like an SSH host key, and may come from an IP phone or AP in between. VLAN is the advertised LLDP PVID or CDP native VLAN, not a list of all VLANs, and is not inferred from IP or 802.1Q tags. Results stay in RAM, are not part of Site export, and raw traffic is not saved. A helper that is force-closed may leave a temporary directory holding only the cancellation marker.
 
-ข้อมูลคือสิ่งที่อุปกรณ์ประกาศเอง ไม่ได้ยืนยันตัวตนแบบ SSH host key อาจเป็น IP phone/AP ที่คั่นกลาง VLAN คือ PVID ของ LLDP หรือ Native VLAN ของ CDP ที่ประกาศ ไม่ใช่รายการ VLAN ทั้งหมด ไม่อนุมาน VLAN จาก IP/802.1Q tag ผลอยู่ใน RAM ไม่รวมใน Site export และไม่บันทึก raw traffic ไว้บน disk ตัวช่วยที่ถูกบังคับปิดอาจเหลือ private temporary directory ที่มีเพียง cancellation marker
+Testing individual wires, cable length or PoE still needs dedicated hardware.
 
-การทดสอบหัวสาย/เส้น 1–8 ความยาวสาย หรือการวัด PoE ยังต้องใช้ฮาร์ดแวร์เฉพาะ
+`npm run test:cable` checks native inventory/status and fixture import through Electron without listening on a real LAN. Real switches and Windows/Npcap still need testing.
 
-ตรวจอัตโนมัติ: `npm run test:cable` ตรวจ native inventory/status และ binary fixture import ผ่าน Electron โดยไม่ฟัง LAN จริง ตัวช่วยจับข้อมูลทดสอบด้วย packet producer จำลองผ่าน local TCP stream ยังต้องลองกับ Switch จริงและ Windows/Npcap จริง
-
-อ้างอิง: [dumpcap options](https://www.wireshark.org/docs/man-pages/dumpcap.html), [CDP fields](https://www.cisco.com/c/en/us/td/docs/routers/ios-xe/system-management/system-management/m_nm-cdp-discover-xe.html), [LLDP dissector reference](https://github.com/wireshark/wireshark/blob/master/epan/dissectors/packet-lldp.c)
+References: [dumpcap options](https://www.wireshark.org/docs/man-pages/dumpcap.html), [CDP fields](https://www.cisco.com/c/en/us/td/docs/routers/ios-xe/system-management/system-management/m_nm-cdp-discover-xe.html), [LLDP dissector](https://github.com/wireshark/wireshark/blob/master/epan/dissectors/packet-lldp.c)
 
 ## Site topology
 
-เปิด **Site topology** ใน sidebar แล้ว**เลือกไซต์ก่อน** (ค้นหาได้) หรือกด Topology จากหน้า Site/แถบ Terminal เพื่อเข้าไซต์นั้นโดยตรง ผังไล่จากบนลงล่าง โดยเลือกอุปกรณ์บนสุดจาก Internet/router/firewall ก่อน แล้วดูรุ่น (chassis/aggregation), ชื่อ (core/dist) และพอร์ต uplink ของ Switch เปลี่ยนเองได้ที่ View options → Top device อุปกรณ์ใต้ Switch เรียงซ้ายไปขวาตามเลขพอร์ตของ Switch ตัวบน ส่วน AP/กล้องเรียงเป็นคอลัมน์ ข้อมูล LLDP และ CDP ของอุปกรณ์เดียวกันจะถูกรวมเมื่อ MAC, IPv4 หรือคู่พอร์ตตรงกัน สีเส้นมาจากความเร็วที่กรอกไว้เท่านั้น ไม่เดาจากชื่อพอร์ต และไม่ได้บันทึกว่าเป็น Fiber หรือ UTP ซูมได้ด้วยการจีบนิ้วบน Touchpad หรือ Ctrl/Cmd + scroll
+Open **Site topology** in the sidebar and **choose a site first** (searchable), or choose **Topology** from a site page or terminal bar to open that site. The diagram reads top-down. The top device is Internet, router or firewall first, then the most core-like switch by model, name and uplink ports; change it at **View options → Top device**. Devices under a switch are ordered left to right by the port on the switch above, and APs and cameras stack in columns. LLDP and CDP records of one device are merged when MAC, IPv4 or port pair match. Pinch on a touchpad or Ctrl/Cmd + scroll to zoom.
 
-1. เปิด SSH จากอุปกรณ์ที่บันทึกใน Site เมื่อเชื่อมต่อสำเร็จจะจำ host ID, address และเวลาเข้าใช้งานใน `topology.json` ให้อัตโนมัติ ไม่ส่งคำสั่งหลัง login เอง และไม่เก็บ password/key ใน topology
-2. กด **Collect neighbors** เลือก session, source device และ CLI profile ตรวจคำสั่งก่อนเริ่ม ต้องอยู่ที่ EXEC prompt นอก configuration mode สำหรับ Serial/Quick SSH ต้องเลือก source device ให้ตรงกับเครื่องที่ต่อจริง
-3. รองรับ Cisco IOS/IOS XE และ NX-OS แบบ LLDP/CDP detail, Cisco CBS/SG แบบ LLDP summary และ Aruba AOS-CX แบบ LLDP summary คำสั่งปิด paging เฉพาะ session และไม่ restore อัตโนมัติ ไม่มีการเปิด LLDP/CDP หรือเปลี่ยน network configuration ให้เอง หาก format ไม่รองรับ ใช้ Paste neighbor output หรือ Add link ด้วยตนเองได้
-4. ตรวจ **Review topology collection** ก่อนกด **Save to topology** ข้อมูลสำเร็จจะแทนเฉพาะ protocol ของ source device นั้น คำสั่งที่ล้มเหลว/ข้อมูลไม่ครบจะไม่ล้างข้อมูลเดิม ผล 0 neighbors ที่อ่านได้จริงจะแสดงคำเตือนก่อน Save เพราะจะล้างรายการเดิมของ protocol นั้น Cancel task หยุดการเก็บ ไม่ส่ง Ctrl+C ไป Switch
-5. ระบบจับคู่ neighbor ด้วย management address หรือชื่อเต็มที่ตรงกับอุปกรณ์/hostname ที่เคยเก็บใน Site ถ้าจับคู่ไม่ชัดเจนจะแสดงเป็น **Neighbor only** คลิกแล้ว Bind to device ได้ ไม่ตัด domain/เดาชื่อ/IP range และไม่สร้างเส้นระหว่าง Site โดยอัตโนมัติ
-6. รายงานสองฝั่งและ LLDP/CDP ที่เป็นคู่พอร์ตเดียวกันจะรวมเป็นเส้นเดียว ส่วน parallel links คนละพอร์ตยังแสดงแยก คลิกเส้นเพื่อดู protocol, เวลาและ output ที่ใช้เป็นหลักฐาน กราฟเป็น snapshots หลายเวลารวมกัน ไม่ใช่สถานะ link แบบสดหรือการยืนยันสภาพสายจริง
-7. ใน **View options** เลือกอุปกรณ์บนสุด แสดง/ซ่อนชื่อพอร์ต และกด Arrange automatically ได้ ลากอุปกรณ์เพื่อย้ายหรือลากพื้นหลังเพื่อเลื่อน ใช้ลูกศรเมื่อโฟกัสอุปกรณ์เพื่อขยับ (Shift เพิ่มระยะ) ตำแหน่งบันทึกข้ามการเปิดแอป (ตำแหน่งที่จัดไว้ในผังแนวนอนรุ่นก่อนจะไม่ถูกนำมาใช้) เพิ่ม Internet/WAN ได้จาก Add → Add endpoint และส่งออก PNG/SVG จากเมนู Export
-8. **Add link** เพิ่มการเชื่อมต่อจากความรู้หน้างาน โดยระบุสองอุปกรณ์และพอร์ต เส้น manual เป็นเส้นประเมื่อผังมีเส้นที่เก็บจากอุปกรณ์ปนอยู่ด้วย ความเร็วที่กรอกเองมี `*` สี 1G เป็นน้ำเงิน, 10G ขึ้นไปเป็นส้ม ไม่มีการอนุมาน speed จากชื่อ Te/Gi หรือความสามารถสูงสุดของ interface หากข้อมูล manual ตรงกับคู่พอร์ตที่เก็บได้ จะรวมหลักฐานไว้ด้วยกัน ลบข้อมูล manual ได้จากรายละเอียดเส้น
-9. เมนู **Export** เลือก PNG หรือ SVG แล้วเลือกที่บันทึก PNG จะเรนเดอร์ทั้งกราฟบนพื้นขาวพร้อมชื่อ/IP/พอร์ต ไม่ใช่ screenshot ของ viewport จึงไม่ตัดส่วนที่เลื่อนออกนอกจอ ขยายสูงสุด 2 เท่าและจำกัดด้าน 8192px/30ล้าน pixels; Site ใหญ่หรือเลื่อน node ห่างมากควรใช้ SVG เพื่อซูม/พิมพ์ต่อโดยไม่เสียความคมชัด
+The diagram has no title or footer; a legend names the kinds of line present:
 
-Topology, latest raw neighbor outputs, visit metadata, manual links และ layout อยู่ใน `topology.json` แยกจาก Sites/credentials และเก็บในเครื่องแบบไม่เข้ารหัส (สูงสุด 32 MiB) ไม่รวมใน Export Sites JSON ให้สำรองไฟล์นี้หรือทั้งโฟลเดอร์ข้อมูล หากต้องการเก็บข้อมูล topology ต่อ อุปกรณ์ที่เปลี่ยน address หรือลบจาก Site จะไม่ใช้หลักฐานเก่าผูกเส้นให้ใหม่โดยอัตโนมัติ Site ที่ลบจะไม่แสดง topology เดิม แต่ประวัติไฟล์ยังคงอยู่สำหรับการสำรอง
+| Line | Meaning |
+| --- | --- |
+| Double line with a ring | **Link Aggregation**: a port channel, or more than one link between the same two devices |
+| Orange | **Fiber 10G (Access / PoE)** |
+| Purple | **Fiber CCTV**: a fiber link to a device with CCTV in its name |
+| Black | **UTP Uplink**: everything else |
+| Dashed | **Added manually**, shown only when mixed with collected links |
 
-Browser preview รองรับวาง output, manual links, layout และ image downloads โดยเก็บใน localStorage แยกจาก desktop; เก็บข้อมูลจาก session จริงต้องใช้ desktop ภาพที่ export มีข้อมูลเครือข่าย ควรตรวจชื่อ/IP ก่อนแชร์
+LLDP and CDP do not report the cable type, so **fiber and UTP are inferred**: links to APs, cameras, endpoints and the Internet, and links entered as 100M or 1G, are UTP. Otherwise a speed of 10G or more, a Te/Twe/Fo/Hu port or a port channel means fiber. Likewise, two links between the same devices are shown as aggregation without reading the port-channel configuration. Check these against the real cabling.
 
-ตรวจ workflow กับ Electron และ SSH server จำลอง: `npm run test:topology` รวมการจำ visits โดยไม่ส่งคำสั่ง, reviewed capture, reciprocal merge, partial command failure, PNG/SVG ที่เขียนไฟล์จริง และ restart persistence ยังต้องตรวจ CLI กับ Switch/firmware จริงและ installer บน Windows
+1. Open SSH from a device saved in a site. A successful connection records the host ID, address and time in `topology.json`. Nothing is sent after login, and no password or key is stored there.
+2. Choose **Collect neighbors**, pick the session, source device and CLI profile, and review the commands. The device must be at an EXEC prompt, outside configuration mode. For Serial or Quick SSH, pick the source device that is really connected.
+3. Supported: Cisco IOS/IOS XE and NX-OS (LLDP/CDP detail), Cisco CBS/SG (LLDP summary) and Aruba AOS-CX (LLDP summary). Paging is disabled for the session only. The app never enables LLDP/CDP or changes network configuration. For other formats use **Paste neighbor output** or **Add link**.
+4. Check **Review topology collection** before **Save to topology**. Successful data replaces only that protocol for that source device. Failed or incomplete commands keep the old data. A genuine result of 0 neighbours warns first, because it clears that protocol's entries. **Cancel task** does not send Ctrl+C.
+5. Neighbours are matched by management address or a full name matching a saved device or hostname. Unclear matches appear as **Neighbor only**; click one to **Bind to device**. No domain trimming, name guessing or IP ranges, and no links are created between sites.
+6. Reports from both ends, and LLDP/CDP for the same port pair, become one line; links on different ports stay separate. Click a line for protocol, time and source output. The graph combines snapshots from different times; it is not live link status.
+7. **View options** selects the top device, shows or hides port names and offers **Arrange automatically**. Drag a device to move it or the background to pan; arrows move a focused device (Shift for larger steps). Positions persist. Add an Internet/WAN node with **Add → Add endpoint**.
+8. **Add link** records what you know from the site: two devices and their ports. Speeds entered by hand are marked `*`. If a manual link matches a collected port pair, the evidence is combined. Delete manual data from the line's details.
+9. **Export** saves PNG or SVG. PNG renders the whole graph on white, not just the visible area, at up to 2× and within 8192 px / 30 million pixels; prefer SVG for large sites. The image carries no site name, so name the file accordingly.
 
-อ้างอิงคำสั่งผู้ผลิต: [Cisco LLDP](https://www.cisco.com/c/en/us/td/docs/ios-xml/ios/cether/command/ce-cr-book/ce-s1.html), [Cisco CDP](https://www.cisco.com/c/en/us/td/docs/ios-xml/ios/cdp/command/cdp-cr-book/cdp-cr-a1.html), [CBS LLDP](https://www.cisco.com/c/en/us/td/docs/switches/lan/csbms/CBS_250_350/CLI/cbs-350-cli-/lldp-commands.html), [CBS paging](https://www.cisco.com/c/en/us/td/docs/switches/lan/csbms/CBS_250_350/CLI/cbs-350-cli-/user-interface-commands.html), [Aruba LLDP](https://arubanetworking.hpe.com/techdocs/AOS-CX/10.13/HTML/fundamentals_6200/Content/Chp_Dev_disc/LLDP_cmds/sho-lld-nei-inf-10.htm)
+Topology, the latest raw neighbour outputs, visit metadata, manual links and layout are kept unencrypted in `topology.json` (up to 32 MiB), separate from Sites and credentials and not part of Export Sites JSON. Back up that file or the whole data folder. Devices whose address changed, or that were removed from a site, are not re-linked from old evidence. A deleted site no longer shows its topology, but the history stays in the file.
+
+The browser preview supports pasted output, manual links, layout and image downloads, stored separately in localStorage. Collecting from real sessions needs the desktop app. Exported images contain network information, so check names and IPs before sharing.
+
+`npm run test:topology` checks the workflow against Electron and a simulated SSH server. Real switches and firmware, and the Windows installer, still need testing.
+
+Vendor references: [Cisco LLDP](https://www.cisco.com/c/en/us/td/docs/ios-xml/ios/cether/command/ce-cr-book/ce-s1.html), [Cisco CDP](https://www.cisco.com/c/en/us/td/docs/ios-xml/ios/cdp/command/cdp-cr-book/cdp-cr-a1.html), [CBS LLDP](https://www.cisco.com/c/en/us/td/docs/switches/lan/csbms/CBS_250_350/CLI/cbs-350-cli-/lldp-commands.html), [CBS paging](https://www.cisco.com/c/en/us/td/docs/switches/lan/csbms/CBS_250_350/CLI/cbs-350-cli-/user-interface-commands.html), [Aruba LLDP](https://arubanetworking.hpe.com/techdocs/AOS-CX/10.13/HTML/fundamentals_6200/Content/Chp_Dev_disc/LLDP_cmds/sho-lld-nei-inf-10.htm)
 
 ## Switch port map, cameras and visibility
 
@@ -141,12 +152,12 @@ Google Drive handles transport; Seruli cannot control its delay or merge simulta
 
 For users of 0.12.0’s whole-workspace folder option, startup restores the previously selected data to this computer, keeps the Cloud originals and backs up existing local data in `before-sites-file-*`. Link a separate Site export JSON using the new screen. If the previous workspace is unavailable, reconnect it first; Seruli preserves the files instead of starting an empty workspace.
 
-## ข้อมูลและความปลอดภัย
+## Data and security
 
-- Seruli บันทึก fingerprint หลังล็อกอินสำเร็จเท่านั้น รายการจากรุ่นเดิมที่ยังไม่มี Site และชนิดกุญแจจะแสดงเป็น **Earlier workspace** และผูกกับ Site ที่เชื่อมต่อสำเร็จครั้งแรกหลังอัปเดต การใช้ Quick SSH นอก Site จะแยกเก็บใน **Quick connections** ข้อมูล Known hosts และการอนุญาต SSH รุ่นเก่าอยู่ใน `workspace.json` และไม่รวมในไฟล์ส่งออก Site
-- Credential profiles เก็บ secret แบบเข้ารหัสใน `credentials.json` แยกจากข้อมูลงานโดยใช้ระบบของ OS ผ่าน Electron safeStorage รหัสผ่านที่กรอกเองเก็บเฉพาะใน RAM จนปิดแท็บหรือแอป ไม่บันทึกใน Site หรือไฟล์ส่งออก และเนื้อหา private key ไม่ถูกคัดลอกเข้าฐานข้อมูล
-- ไฟล์ workspace และไฟล์ส่งออกมี IP, username และ notes จึงควรเก็บในพื้นที่ที่เหมาะสม
-- **Import จะแทนที่รายการ Site** หลังยืนยัน โดยคง known hosts เดิมไว้ ควร Export สำรองก่อน
-- Session log คือ output ที่อุปกรณ์ส่งกลับ อาจมี config หรือข้อมูลลับที่ echo กลับ ควรตรวจก่อนแชร์
-- ขีดจำกัด: เปิดพร้อมกันสูงสุด 16 sessions, scrollback 10,000 บรรทัด และบัฟเฟอร์ log ในหน่วยความจำเก็บข้อความล่าสุดไม่เกินประมาณ 2 ล้านตัวอักษร
-- USB Serial ต้องมี driver ของ adapter และสิทธิ์เข้าถึง port ปิดโปรแกรมอื่นที่ใช้ port เดียวกันก่อนเชื่อมต่อ
+- A fingerprint is saved only after a successful login. Entries from earlier versions with no site or key type show as **Earlier workspace** and attach to the first site that connects successfully. Quick SSH keys are kept separately under **Quick connections**. Known hosts and legacy SSH approvals are in `workspace.json` and are not part of Site export.
+- Credential profiles store encrypted secrets in `credentials.json`, separate from work data, using the OS through Electron safeStorage. Passwords typed by hand stay in RAM until the tab or app closes, and are not saved in Sites or exports. Private key contents are never copied.
+- Workspace and export files contain IPs, usernames and notes; keep them somewhere appropriate.
+- **Import replaces the Site list** after confirmation and keeps known hosts. Export a backup first.
+- Session logs are whatever the device sends back and may include configs or echoed secrets. Check before sharing.
+- Limits: 16 sessions at once, 10,000 lines of scrollback, and about 2 million characters in the in-memory log.
+- USB serial needs the adapter's driver and port permission. Close other programs using the same port.

@@ -1,114 +1,116 @@
 # Seruli
 
-แอปเดสก์ท็อปสำหรับ Network Engineer บน macOS และ Windows รวมอุปกรณ์แยกตามไซต์ เชื่อมต่อ Serial/SSH เก็บ log และ config วาดผังเครือข่าย และตรวจปลายสาย LAN ไว้ในที่เดียว ใช้ได้ทั้งภาษาไทยและอังกฤษ ข้อมูลเก็บในเครื่องของคุณ
+A desktop app for network engineers on macOS and Windows. It keeps devices organised by site, connects over Serial and SSH, stores logs and configs, draws network diagrams and tests LAN drops in one place. The interface is available in English and Thai, and your data stays on your computer.
 
-![หน้ารายการไซต์](screenshots/sites.png)
+![Site list](screenshots/sites.png)
 
-## ติดตั้ง
+## Install
 
-ดาวน์โหลดตัวติดตั้งได้ที่หน้า [Releases](https://github.com/9Kritsada/Seruli/releases) (เวอร์ชันในหน้านั้นอาจเก่ากว่าโค้ดใน repository)
+Download installers from [Releases](https://github.com/9Kritsada/Seruli/releases). The latest release there may be older than the code in this repository.
 
-ตัวติดตั้งยังไม่ได้ลงลายเซ็นหรือ notarize ระบบปฏิบัติการจึงอาจเตือนก่อนเปิด
+The installers are not signed or notarized, so your operating system may warn before opening them.
 
-หรือรันจากโค้ด (Node.js 22 ขึ้นไป):
+Or run from source (Node.js 22 or later):
 
 ```sh
 npm ci
 npm start
 ```
 
-## เปิดครั้งแรก
+## First run
 
-หน้า Setup ให้เลือก
+The setup screen asks for:
 
-- **ภาษา**: English (US) หรือ ไทย
-- **ธีม**: 12 แบบ ทั้งมืดและสว่าง
-- **โฟลเดอร์ข้อมูล**: ค่าเริ่มต้นของระบบ หรือโฟลเดอร์ที่เลือกเอง
+- **Language**: English (US) or Thai
+- **Theme**: 12 dark and light themes
+- **Data folder**: the system default, or a folder you choose
 
-ภาษาและธีมเปลี่ยนได้ภายหลังที่ **Appearance** ส่วนโฟลเดอร์ข้อมูลเลือกได้จากหน้า Setup เท่านั้น
+Language and theme can be changed later in **Appearance**. The data folder can only be chosen on the setup screen.
 
-## ความสามารถ
+## Features
 
-### Serial และ SSH
+### Serial and SSH
 
-- Serial console พร้อมบันทึก Serial profile (ค่าเริ่มต้น 9600 8N1)
-- SSH ด้วย password หรือ private key, Credential profiles ที่เข้ารหัสโดยระบบ
-- หลายแท็บ, Split view, ค้นหาใน terminal, เชื่อมต่อใหม่เมื่อหลุด
-- เน้นสี IP, MAC, interface และสถานะ up/down
+- Serial console with saved serial profiles (default 9600 8N1)
+- SSH with password or private key, and credential profiles encrypted by the operating system
+- Tabs, split view, terminal search and reconnect after a drop
+- Highlighting of IPs, MACs, interfaces and up/down states
 
 ![Terminal](screenshots/terminal.png)
 
-### ยืนยัน SSH host key ในแอป
+### SSH host key checks inside the app
 
-เชื่อมต่อครั้งแรก หรือเมื่อ key เปลี่ยน แอปจะแสดง fingerprint ให้ตรวจก่อนส่งรหัสผ่าน ให้เทียบกับผู้ดูแลหรือทาง console ก่อนกดยืนยัน ถ้าไม่แน่ใจให้กด **Cancel** อุปกรณ์รุ่นเก่าจะถูกถามก่อนใช้ legacy SSH เสมอ (เว้นแต่คุณเลือกให้จำไว้)
+On the first connection, or when a key changes, the app shows the fingerprint before any password is sent. Compare it with your administrator or the console before approving, and choose **Cancel** if unsure. Older devices are asked about before legacy SSH is used, unless you chose to remember it.
 
-จัดการ key ที่บันทึกไว้ได้ที่ **Known hosts** ในแถบข้าง: ค้นหา คัดลอก ลบ และยกเลิก legacy settings
+Manage saved keys under **Known hosts** in the sidebar: search, copy, remove and reset legacy settings.
 
-![คำเตือนเมื่อ host key เปลี่ยน](screenshots/ssh-host-key.png)
+![Host key changed warning](screenshots/ssh-host-key.png)
 
-### Log, Config และคำสั่งสำเร็จรูป
+### Logs, configs and snippets
 
-- Auto Session Log
-- **Backup config** แล้วเปรียบเทียบ Before/After
-- Command snippets แยกตามยี่ห้อ และสร้างเองได้
+- Automatic session logs
+- **Backup config**, then compare Before and After
+- Command snippets by vendor, plus your own
 
-### ผังเครือข่าย (Site topology)
+### Site topology
 
-เลือกไซต์ แล้วกด **Collect neighbors** เพื่ออ่าน LLDP/CDP จาก session ที่เปิดอยู่ หรือเพิ่มเส้นด้วยมือ ผังวาดจากบนลงล่าง เรียงตามเลขพอร์ต ซูมด้วย Touchpad ได้ และส่งออกเป็น PNG/SVG
+Choose a site, then **Collect neighbors** to read LLDP/CDP from an open session, or add links by hand. The diagram is laid out top-down in port order, zooms with a touchpad and exports to PNG or SVG.
 
-![ผังเครือข่าย](screenshots/topology.png)
+![Network diagram](screenshots/topology.png)
 
-### ตรวจปลายสาย LAN (Cable discovery)
+The legend shows link aggregation, fiber, CCTV fiber and UTP. The cable type is **inferred** from port names, entered speed and device names, so check it against the real cabling.
 
-เสียบสาย เลือกการ์ดเครือข่าย กด **Start test** จะได้ชื่อ Switch, พอร์ต และ VLAN จาก LLDP/CDP พร้อมตรวจ Link, IP, Gateway, DNS, Internet และ **Test speed**
+### Cable discovery
 
-![ตรวจปลายสาย LAN](screenshots/cable-discovery.png)
+Plug in the cable, choose the network adapter and press **Start test**. You get the switch name, port and VLAN from LLDP/CDP, checks for link, IP, gateway, DNS and Internet, and **Test speed**.
 
-การวัดความเร็วใช้ข้อมูลได้สูงสุดประมาณ 350 MB ต่อครั้ง ผ่าน endpoint สาธารณะของ Cloudflare
+![Cable discovery](screenshots/cable-discovery.png)
 
-Windows ต้องติดตั้ง [Wireshark](https://www.wireshark.org/download.html) และ [Npcap](https://npcap.com/#download) เพื่อจับ LLDP/CDP
+A speed test can use up to about 350 MB per run, against Cloudflare's public endpoint.
 
-### บันทึกการอัปเดต
+Windows needs [Wireshark](https://www.wireshark.org/download.html) and [Npcap](https://npcap.com/#download) to capture LLDP/CDP.
 
-กดเลขเวอร์ชันที่มุมล่างซ้ายเพื่อดู Release notes หลังอัปเดตจะแสดงให้เองหนึ่งครั้ง
+### Release notes
+
+Click the version number at the bottom left. After an update they open once by themselves.
 
 ![Release notes](screenshots/release-notes.png)
 
-รายละเอียดการใช้งานทุกส่วนอยู่ใน [คู่มือการใช้งาน](docs/guide.md)
+Full details are in the [user guide](docs/guide.md).
 
-## ข้อมูลและความปลอดภัย
+## Data and security
 
-| อยู่ในโฟลเดอร์ข้อมูล | อยู่ในเครื่องนี้เสมอ |
+| In the data folder | Always on this computer |
 | --- | --- |
-| `workspace.json`: Sites, known hosts, การแสดงผล, snippets, serial profiles | `credentials.json`: รหัสผ่าน/passphrase แบบเข้ารหัส |
-| `topology.json`: ผังเครือข่าย | `preferences.json`: ภาษาและสถานะการตั้งค่า |
-| `artifacts/`: session logs และ config snapshots | ตำแหน่งโฟลเดอร์ข้อมูลและไฟล์ Site ที่ลิงก์ไว้ |
+| `workspace.json`: sites, known hosts, appearance, snippets, serial profiles | `credentials.json`: encrypted passwords and passphrases |
+| `topology.json`: network diagrams | `preferences.json`: language and setup state |
+| `artifacts/`: session logs and config snapshots | the data folder location and the linked Site file |
 
-ค่าเริ่มต้นของโฟลเดอร์ข้อมูลคือ `~/Library/Application Support/Seruli/` (macOS) หรือ `%APPDATA%/Seruli/` (Windows)
+The default data folder is `~/Library/Application Support/Seruli/` (macOS) or `%APPDATA%/Seruli/` (Windows).
 
-- ไฟล์ในโฟลเดอร์ข้อมูล **ไม่ได้เข้ารหัส** มี IP, username และอาจมีข้อมูลลับที่อุปกรณ์ส่งกลับมาใน log หรือ config ควรตรวจก่อนแชร์
-- การ Export Sites ไม่รวมรหัสผ่าน, known hosts, log หรือผังเครือข่าย
-- ใช้ไฟล์ Site ร่วมกันระหว่างเครื่องผ่าน Cloud drive ได้ที่ **Workspace data → Site data file** (ไม่รวมการแก้พร้อมกันสองเครื่อง)
+- Files in the data folder are **not encrypted**. They hold IPs and usernames, and logs or configs may contain secrets echoed by a device. Check before sharing.
+- Export Sites does not include passwords, known hosts, logs or topology.
+- To share the Site file between computers through a cloud drive, use **Workspace data → Site data file**. Simultaneous edits on two computers are not merged.
 
-## ข้อจำกัด
+## Limitations
 
-- ยังไม่มี Telnet, SFTP, cloud sync หรือ backup ตามเวลา
-- ยังไม่ได้ทดสอบกับ switch จริงครบทุกยี่ห้อ/firmware และยังไม่ได้ทดสอบบนเครื่อง Windows จริง
-- ผังและผล LLDP/CDP คือสิ่งที่อุปกรณ์ประกาศ ณ เวลาที่เก็บ ไม่ใช่สถานะสด
-- พอร์ต LAN ของคอมพิวเตอร์วัด PoE ความยาวสาย หรือการเข้าหัวไม่ได้
+- No Telnet, SFTP, cloud sync or scheduled backups
+- Not tested on every switch vendor or firmware, and not tested on a real Windows machine
+- The diagram and LLDP/CDP results are what devices advertised when collected, not live status
+- A computer's LAN port cannot measure PoE, cable length or termination
 
-ผลการทดสอบอยู่ใน [VALIDATION.md](VALIDATION.md)
+Test results are in [VALIDATION.md](VALIDATION.md).
 
-## สำหรับนักพัฒนา
+## Development
 
-Electron, Vite, xterm.js, SerialPort และ ssh2
+Electron, Vite, xterm.js, SerialPort and ssh2.
 
 ```sh
-npm run dev               # browser preview (ไม่มี SSH/Serial, เก็บใน localStorage)
+npm run dev               # browser preview (no SSH/Serial, data in localStorage)
 npm run build
 npm test                  # unit tests
-npm run test:ui           # ครั้งแรก: npx playwright install chromium
-npm run test:desktop      # Electron จริง + SSH server จำลอง
+npm run test:ui           # first time: npx playwright install chromium
+npm run test:desktop      # real Electron + simulated SSH server
 npm run test:connections
 npm run test:workflows
 npm run test:topology
@@ -117,18 +119,18 @@ npm run test:storage
 npm run test:setup
 ```
 
-ออกเวอร์ชันใหม่: แก้ `version` ใน `package.json` และเพิ่มหัวข้อบนสุดใน `shared/release-notes.mjs` (มี test ตรวจว่าตรงกันและครบสองภาษา)
+To release a new version, change `version` in `package.json` and add an entry at the top of `shared/release-notes.mjs`. A test checks that they match and that both languages are filled in.
 
-ข้อความในแอปใช้ภาษาอังกฤษเป็น key ผ่าน `tr()` และคำแปลไทยอยู่ใน `shared/locales/th.json`
+The English text in the code is the translation key passed to `tr()`; Thai translations are in `shared/locales/th.json`.
 
-### สร้างตัวติดตั้ง
+### Building installers
 
 ```sh
-npm run dist:mac                # บน macOS (Intel: เติม -- --x64)
-npm run dist:win                # บน Windows
-npm run dist:win:cross          # สร้าง Windows x64 จาก macOS
+npm run dist:mac                # on macOS (Intel: add -- --x64)
+npm run dist:win                # on Windows
+npm run dist:win:cross          # Windows x64 from macOS
 ```
 
-ผลอยู่ใน `release/` การ push tag `v*` จะสั่ง GitHub Actions สร้างตัวติดตั้งและเก็บเป็น artifact ของ workflow (ยังไม่สร้าง Release ให้อัตโนมัติ)
+Output goes to `release/`. Pushing a `v*` tag makes GitHub Actions build the installers and keep them as workflow artifacts; it does not create a Release.
 
-อย่า commit ไฟล์ environment, certificate หรือข้อมูลไซต์จริง
+Do not commit environment files, certificates or real site data.
