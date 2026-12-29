@@ -19,7 +19,7 @@ export function terminalOptions(settings) {
 }
 export function applyShellTheme(settings) {
   const t=themeById(settings.theme),style=document.documentElement.style;
-  const values={'app-bg':t.bg,'app-fg':t.fg,'app-panel':t.panel,'app-muted':t.muted,'accent':t.accent,'ip-color':t.ip,'success-color':t.semantic.success,'error-color':t.semantic.error,'app-border':t.muted+'45','app-hover':t.accent+'18','app-selected':t.accent+'23','app-accent-bg':t.accent+'20','app-primary-fg':t.light?'#ffffff':t.bg};
+  const values={'app-bg':t.bg,'app-fg':t.fg,'app-panel':t.panel,'app-muted':t.muted,'accent':t.accent,'ip-color':t.ip,'success-color':t.semantic.success,'error-color':t.semantic.error,'warning-color':t.semantic.mac,'app-border':t.muted+'45','app-hover':t.accent+'18','app-selected':t.accent+'23','app-accent-bg':t.accent+'20','app-primary-fg':t.light?'#ffffff':t.bg};
   for(const [name,value] of Object.entries(values))style.setProperty('--'+name,value);
   document.documentElement.dataset.theme=t.id;
   document.documentElement.style.colorScheme=t.light?'light':'dark';

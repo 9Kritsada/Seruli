@@ -57,3 +57,12 @@ Output logs/config snapshots remain local and unencrypted and can contain device
 
 - Production build and JavaScript syntax; shared palette/header configuration checked for all themes. Windows-style renderer Header is inspected for light/dark themes and reserved control space at minimum width.
 - Windows x64 installer resources/version/native SerialPort prebuild inspected. Native Windows title-bar rendering, Snap layouts and pointer dragging require verification on a Windows machine. Mac native header is checked for regression with an isolated profile.
+
+## First-run setup, redesign, in-app SSH approvals and release notes (0.13.0 — 29 December 2026)
+
+- Run on macOS: 97 unit tests, 54 browser tests and the seven Electron smoke scripts (desktop, connections, workflows, topology, cable, storage, setup) pass.
+- SSH approvals are answered by clicking the in-app buttons against local SSH servers: first trust, changed key, added key type, legacy algorithms with and without "remember", expiry during review, two queued questions, closing a session while asked, a question over an open form, and removing a saved key so that it is asked again. No SSH question uses a system dialog.
+- The page only answers yes or no; the main process keeps the key under review. The approval surface is now the app window rather than an OS dialog.
+- Release notes: not shown to a new user; shown once to a profile with an older or missing `lastSeenVersion`.
+- Not exercised: physical switches, a Windows machine, packaged installers for this version.
+- Network diagram: no title or footer; the line legend and link colours are covered by unit tests. Cable type (fiber or UTP) is inferred from port names, entered speed and device names, and has not been checked against physical cabling.

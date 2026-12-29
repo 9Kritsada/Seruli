@@ -7,7 +7,7 @@ const key=file=>process.platform==='win32'?path.resolve(file).toLowerCase():path
 const inside=(file,parent)=>key(file).startsWith(key(parent)+path.sep);
 async function hash(file){const h=crypto.createHash('sha256');for await(const chunk of createReadStream(file))h.update(chunk);return h.digest('hex');}
 class DataLocation{
- constructor(localDir){this.localDir=path.resolve(localDir);this.root=this.localDir;this.pendingRoot=null;this.configFile=path.join(this.localDir,'data-location.json');}
+ constructor(localDir,configName='data-location.json'){this.localDir=path.resolve(localDir);this.root=this.localDir;this.pendingRoot=null;this.configFile=path.join(this.localDir,configName);}
  info(){return {path:this.root,defaultPath:this.localDir,credentialsPath:path.join(this.localDir,'credentials.json'),custom:key(this.root)!==key(this.localDir),pendingPath:this.pendingRoot,restartRequired:Boolean(this.pendingRoot)};}
  async init(){await fs.mkdir(this.localDir,{recursive:true,mode:0o700});let config;try{config=JSON.parse(await fs.readFile(this.configFile,'utf8'));}catch(e){if(e.code==='ENOENT')return this.info();this.invalidConfig=true;throw new Error('Cannot read the local data-folder preference. Your data has not been changed.');}
   if(config.version!==1||typeof config.path!=='string'||!path.isAbsolute(config.path)){this.invalidConfig=true;throw Error('Invalid data-folder preference. Your data has not been changed.');}

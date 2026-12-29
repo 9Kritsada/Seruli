@@ -5,7 +5,8 @@ const crypto = require('node:crypto');
 const { SerialPort } = require('serialport');
 const { Client } = require('ssh2');
 const { sshCompatibilityFailure, selectedLegacyAlgorithms } = require('./ssh-compatibility.cjs');
-const { hostTarget, preferredHostKeys, inspectHostKey, checkCurrent, saveVerifiedHost, savedLegacy, hostPrompt, listKnownHosts } = require('./ssh-hosts.cjs');
+const { hostTarget, preferredHostKeys, inspectHostKey, checkCurrent, saveVerifiedHost, savedLegacy, hostPrompt, listKnownHosts, forgetHostKey } = require('./ssh-hosts.cjs');
+const { SshPrompts } = require('./ssh-prompts.cjs');
 const { validateSites, serialOptions, validateSettings, validateSnippets } = require('./model.cjs');
 const { Archive } = require('./archive.cjs');
 const { CommandRunner, promptAtEnd } = require('./command-runner.cjs');
@@ -14,16 +15,21 @@ const {CredentialVault}=require('./vault.cjs');
 const {validateSerialProfile,selectSerialPort}=require('./serial-profiles.cjs');
 const {LinkCapture}=require('./link-capture.cjs');
 const {PcapReader}=require('./link-discovery.cjs');
+const {NetworkTest}=require('./network-test.cjs');
 const {TopologyStore}=require('./topology-store.cjs');
 const {windowChrome,titleOverlay}=require('./window-chrome.cjs');
 const {SitesFile}=require('./sites-file.cjs');
 const {restoreLegacyData}=require('./legacy-data.cjs');
+const {DataLocation,MANAGED}=require('./data-location.cjs');
+const {Preferences}=require('./preferences.cjs');
+let preferences,location,dataRoot,folderPlan=null;
 let sitesFile;const filePlans=new Map();
 const terminalText=import('../shared/terminal-text.mjs');
 const topologyModel=import('../shared/topology.mjs'),topologyDrawing=import('../shared/topology-svg.mjs');
 const pendingTopologies=new Map();
 let topology;
 const discovery=new LinkCapture({onUpdate:snapshot=>{if(win&&!win.isDestroyed())win.webContents.send('discovery:event',snapshot);}});
+const netTest=new NetworkTest({onUpdate:snapshot=>{if(win&&!win.isDestroyed())win.webContents.send('nettest:event',snapshot);}});
 let win, store, archive, vault;
 const recipes=new Map(),reconnecting=new Set(),closingSessions=new Map(),attempts=new Map();
 let connectingCount=0;
@@ -31,7 +37,35 @@ const sessions = new Map();
 const selectedKeys = new Set();
 if (!app.requestSingleInstanceLock()) app.quit();
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
-const dataPath = () => path.join(app.getPath('userData'), 'workspace.json');
+const dataPath = () => path.join(dataRoot, 'workspace.json');
+const newLocation = () => new DataLocation(app.getPath('userData'), 'storage-location.json');
+/** Returns false when the user chooses to quit. A missing custom folder is never replaced with an empty one. */
+async function resolveDataFolder() {
+  const tr = (...args) => preferences.tr(...args);
+  for (;;) {
+    location = newLocation();
+    try { await location.init(); return true; }
+    catch (error) {
+      const choice = dialog.showMessageBoxSync({ type: 'error', message: tr('Data folder unavailable'), detail: error.message + '\n\n' + tr('Your data has not been changed. Reconnect the drive or wait for cloud sync, then try again.'), buttons: [tr('Try again'), tr('Choose folder…'), tr('Use data on this computer'), tr('Quit')], defaultId: 0, cancelId: 3 });
+      if (choice === 3) return false;
+      if (choice === 2) { await location.recoverDefault(); continue; }
+      if (choice === 1) {
+        const picked = dialog.showOpenDialogSync({ properties: ['openDirectory'] });
+        if (picked) try { await location.recoverExisting(await location.choose(picked[0])); }
+        catch (failure) { dialog.showErrorBox(tr('Data folder unavailable'), tr(failure.message)); }
+      }
+    }
+  }
+}
+/** Loads everything that lives in the data folder, then swaps it in as one step. */
+async function openWorkspace(root) {
+  let next;
+  try { next = JSON.parse(await fs.readFile(path.join(root, 'workspace.json'), 'utf8')); next.sites = validateSites(next.sites); next.knownHosts ||= {}; next.snippets = validateSnippets(next.snippets || []); next.serialProfiles = (next.serialProfiles || []).map(validateSerialProfile); }
+  catch (error) { if (error.code !== 'ENOENT' || root !== app.getPath('userData')) throw error; next = { sites: [], knownHosts: {}, snippets: [], serialProfiles: [] }; }
+  const nextArchive = new Archive(path.join(root, 'artifacts')); await nextArchive.init();
+  const nextTopology = new TopologyStore(path.join(root, 'topology.json')); await nextTopology.init();
+  dataRoot = root; store = next; archive = nextArchive; topology = nextTopology;
+}
 async function persist(next) {
   const target = dataPath();
   await fs.writeFile(target + '.tmp', JSON.stringify(next, null, 2), { mode: 0o600 });
@@ -52,9 +86,10 @@ async function beginLog(id,session,config){
 }
 function receiveData(id,data,expected){const s=sessions.get(id);if(!s||(expected&&s!==expected))return;s.log?.append(data);const text=s.decoder.write(data);s.tail=(s.tail+text).slice(-4096);s.prompt=promptAtEnd(s.tail);s.task?.feed(text);emit({id,type:'data',data:data.toString('base64')});}
 function writeSession(s,data){return new Promise((resolve,reject)=>{const target=s.port?.isOpen?s.port:s.stream;if(!target){reject(new Error('Session is not ready.'));return;}target.write(data,error=>error?reject(error):resolve());});}
+const sshPrompts = new SshPrompts(message => { if (win && !win.isDestroyed()) win.webContents.send('ssh:prompt', message); });
 function close(id,reason='remote',expected) {
   const s = sessions.get(id); if (!s) return closingSessions.get(id);if(expected&&s!==expected)return;
-  sessions.delete(id);s.task?.fail('Session disconnected before the task completed. No partial backup was saved.');if(s.log){const flush=s.log.finish().catch(error=>emit({id,type:'log-error',message:error.message}));pendingLogs.add(flush);flush.finally(()=>pendingLogs.delete(flush));s.finishing=flush;} if (s.port?.isOpen) s.port.close(); if (s.client) s.client.end();
+  sessions.delete(id);sshPrompts.cancel(id);s.task?.fail('Session disconnected before the task completed. No partial backup was saved.');if(s.log){const flush=s.log.finish().catch(error=>emit({id,type:'log-error',message:error.message}));pendingLogs.add(flush);flush.finally(()=>pendingLogs.delete(flush));s.finishing=flush;} if (s.port?.isOpen) s.port.close(); if (s.client) s.client.end();
   if(s.finishing){closingSessions.set(id,s.finishing);s.finishing.finally(()=>{if(closingSessions.get(id)===s.finishing)closingSessions.delete(id);});}emit({id,type:'closed',reason,retryable:reason!=='manual'&&s.retryable!==false});return s.finishing;
 }
 function handler(channel, fn) { ipcMain.handle(channel, async (event, ...args) => {
@@ -64,21 +99,21 @@ function handler(channel, fn) { ipcMain.handle(channel, async (event, ...args) =
 app.whenReady().then(async () => {
   if (!app.hasSingleInstanceLock()) return;
   try{await restoreLegacyData(app.getPath('userData'));}catch(error){dialog.showErrorBox('Previous workspace could not be restored',error.message+'\nYour original files are preserved. Reconnect the previous folder and restart.');app.quit();return;}
-  try { store = JSON.parse(await fs.readFile(dataPath(), 'utf8')); store.sites = validateSites(store.sites); store.knownHosts ||= {};store.snippets=validateSnippets(store.snippets||[]); }
-  catch (error) { if (error.code !== 'ENOENT') { dialog.showErrorBox('Workspace could not be loaded', `Your saved file has been preserved. ${error.message}`); app.quit(); return; } store = { sites: [], knownHosts: {} }; }
-  archive=new Archive(path.join(app.getPath('userData'),'artifacts'));
-  try{await archive.init();}catch(error){dialog.showErrorBox('Archive could not be loaded',error.message);app.quit();return;}
-  topology=new TopologyStore(path.join(app.getPath('userData'),'topology.json'));
-  try{await topology.init();}catch(error){dialog.showErrorBox('Topology could not be loaded',error.message);app.quit();return;}
+  preferences=new Preferences(app.getPath('userData'));
+  try{await preferences.init(app.getLocale());}catch(error){dialog.showErrorBox('Preferences could not be loaded',error.message);app.quit();return;}
+  if(!await resolveDataFolder()){app.quit();return;}
+  try{await openWorkspace(location.root);}catch(error){dialog.showErrorBox(preferences.tr('Workspace could not be loaded'),preferences.tr('Your saved file has been preserved.')+' '+error.message);app.quit();return;}
   vault=new CredentialVault(path.join(app.getPath('userData'),'credentials.json'),safeStorage);
-  try{await vault.init();store.serialProfiles=(store.serialProfiles||[]).map(validateSerialProfile);}catch(error){dialog.showErrorBox('Profiles could not be loaded',error.message);app.quit();return;}
+  try{await vault.init();}catch(error){dialog.showErrorBox('Profiles could not be loaded',error.message);app.quit();return;}
   // Windows uses the in-app controls; avoid the native menu strip (including Alt reveal).
   if(process.platform==='win32'){Menu.setApplicationMenu(null);app.setAppUserModelId('com.seruli.desktop');}
   win = new BrowserWindow({ width: 1440, height: 940, minWidth: 1000, minHeight: 700, backgroundColor: '#10121b', title: 'Seruli', icon:path.join(__dirname,'../assets/'+(process.platform==='win32'?'icon.ico':'icon.png')), ...windowChrome(process.platform,validateSettings(store.settings).theme), webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true } });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', event => event.preventDefault());
+  // A reloaded or crashed page can no longer answer.
+  win.webContents.on('did-start-loading', () => sshPrompts.cancel()); win.webContents.on('render-process-gone', () => sshPrompts.cancel()); win.on('closed', () => sshPrompts.cancel());
   if(process.platform==='win32')win.removeMenu();
-  else Menu.setApplicationMenu(Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'viewMenu' }, { role: 'windowMenu' }]));
+  else Menu.setApplicationMenu(Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, app.isPackaged ? { label: 'View', submenu: [{ role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' }, { role: 'togglefullscreen' }] } : { role: 'viewMenu' }, { role: 'windowMenu' }]));
   const topologySite=id=>{const site=store.sites.find(s=>s.id===id);if(!site)throw Error('Select an existing Site.');return site;};
   function pendingTopology(site,records,errors=[]){for(const [id,p] of pendingTopologies)if(Date.now()-p.created>600000)pendingTopologies.delete(id);while(pendingTopologies.size>=16)pendingTopologies.delete(pendingTopologies.keys().next().value);const token=crypto.randomUUID();pendingTopologies.set(token,{siteId:site.id,records,created:Date.now()});return {token,siteId:site.id,captures:records,errors};}
   handler('topology:get',async id=>{await topology.flush();return topology.get(topologySite(id));});
@@ -100,7 +135,7 @@ app.whenReady().then(async () => {
   });
   handler('topology:export',async input=>{
     const site=topologySite(input.siteId),drawing=await topologyDrawing,model=await topologyModel;await topology.flush();let bytes;
-    if(input.format==='svg'){const doc=topology.get(site),graph=model.graphForSite(site,doc,input.includeAll===true),layout=drawing.layoutGraph(graph,doc.rootId,doc.positions);bytes=Buffer.from(drawing.topologySvg(graph,layout));}
+    if(input.format==='svg'){const doc=topology.get(site),graph=model.graphForSite(site,doc,input.includeAll===true),layout=drawing.layoutGraph(graph,doc.rootId,drawing.savedPositions(doc));bytes=Buffer.from(drawing.topologySvg(graph,layout,{labels:drawing.diagramLabels(key=>preferences.tr(key),preferences.value.language==='th'?'th-TH':'en-US'),portLabels:input.portLabels!==false}));}
     else if(input.format==='png'){if(typeof input.data!=='string'||input.data.length>48*1024*1024||!/^[a-z0-9+/=]+$/i.test(input.data))throw Error('Invalid PNG image.');bytes=Buffer.from(input.data,'base64');if(bytes.length<24||bytes.subarray(0,8).toString('hex')!=='89504e470d0a1a0a')throw Error('Invalid PNG image.');const w=bytes.readUInt32BE(16),h=bytes.readUInt32BE(20);if(!w||!h||w>16384||h>16384||w*h>40000000)throw Error('Diagram image is too large. Export SVG instead.');}
     else throw Error('Choose PNG or SVG.');
     const file=await dialog.showSaveDialog(win,{defaultPath:site.name.replace(/[^a-z0-9 _-]/gi,'_')+'-topology.'+input.format,filters:[{name:input.format.toUpperCase(),extensions:[input.format]}]});if(file.canceled)return false;await fs.writeFile(file.filePath,bytes,{mode:0o600});return true;
@@ -114,10 +149,10 @@ app.whenReady().then(async () => {
   handler('inventory:info',()=>sitesFile.info());
   handler('inventory:refresh',()=>sitesFile.refresh());
   handler('inventory:choose',async mode=>{
-    let picked,file;if(mode==='create'){picked=await dialog.showSaveDialog(win,{title:'Create linked Site file in your Google Drive folder',defaultPath:'seruli-sites.json',filters:[{name:'Seruli Site data',extensions:['json']}]});file=picked.filePath;}
-    else if(mode==='open'){picked=await dialog.showOpenDialog(win,{title:'Open existing Seruli Site file',filters:[{name:'Seruli Site data',extensions:['json']}],properties:['openFile']});file=picked.filePaths[0];}
+    let picked,file;if(mode==='create'){picked=await dialog.showSaveDialog(win,{title:preferences.tr('Create Site file'),defaultPath:'seruli-sites.json',filters:[{name:'Seruli Site data',extensions:['json']}]});file=picked.filePath;}
+    else if(mode==='open'){picked=await dialog.showOpenDialog(win,{title:preferences.tr('Open Site file'),filters:[{name:'Seruli Site data',extensions:['json']}],properties:['openFile']});file=picked.filePaths[0];}
     else throw Error('Choose Open or Create.');if(picked.canceled)return null;
-    const reserved=['workspace.json','credentials.json','topology.json','sites-file.json','data-location.json'].map(name=>path.join(app.getPath('userData'),name));
+    const reserved=['workspace.json','credentials.json','topology.json','sites-file.json','data-location.json','storage-location.json','preferences.json'].map(name=>path.join(app.getPath('userData'),name)).concat(MANAGED.map(name=>path.join(dataRoot,name)));
     if(reserved.some(target=>path.resolve(target).toLowerCase()===path.resolve(file).toLowerCase()))throw Error('Choose a separate Site export file, outside the app internal files.');
     const plan=await sitesFile.preview(file,mode),token=crypto.randomUUID();filePlans.clear();filePlans.set(token,{plan,created:Date.now()});return {token,path:plan.path,mode:plan.mode,sites:plan.sites?.length,devices:plan.sites?.reduce((n,site)=>n+site.hosts.length,0)};
   });
@@ -125,21 +160,55 @@ app.whenReady().then(async () => {
   handler('inventory:local',()=>sitesFile.detach());
   handler('inventory:folder',()=>{if(sitesFile.path)shell.showItemInFolder(sitesFile.path);});
   handler('inventory:save',(sites,revision)=>sitesFile.save(sites,revision));
-  handler('store:load', () => ({ sites: store.sites, settings: validateSettings(store.settings), snippets:store.snippets||[],credentials:vault.list(),vaultAvailable:vault.available(),serialProfiles:store.serialProfiles||[],inventory:sitesFile.info() }));
+  handler('store:load', () => ({ sites: store.sites, settings: validateSettings(store.settings), snippets:store.snippets||[],credentials:vault.list(),vaultAvailable:vault.available(),serialProfiles:store.serialProfiles||[],inventory:sitesFile.info(), setupRequired:!preferences.value.setupComplete, language:preferences.value.language, dataFolder:location.info() }));
   handler('settings:save', async settings => { const clean = validateSettings(settings); await saveStore(current => ({ ...current, settings: clean })); if(process.platform==='win32')win.setTitleBarOverlay(titleOverlay(clean.theme)); return clean; });
   handler('store:save', async (sites,revision) => (await sitesFile.save(sites,revision)).sites);
+  // Release notes open once after an update; the version is recorded here, not taken from the page.
+  handler('release:pending',()=>preferences.value.lastSeenVersion!==app.getVersion());
+  handler('release:seen',async()=>{await preferences.save({lastSeenVersion:app.getVersion()});return true;});
+  handler('preferences:language',async language=>(await preferences.save({language})).language);
+  handler('setup:choose-folder',async()=>{
+    if(preferences.value.setupComplete)throw Error('Setup is already complete.');
+    const picked=await dialog.showOpenDialog(win,{properties:['openDirectory','createDirectory']});if(picked.canceled)return null;
+    folderPlan=await location.choose(picked.filePaths[0]);
+    const info=folderPlan.mode==='same'?await location.inspect(location.root).catch(()=>({})):folderPlan;
+    return {path:folderPlan.target,mode:folderPlan.mode,sites:info.sites||0,devices:info.devices||0};
+  });
+  handler('setup:complete',async input=>{
+    if(preferences.value.setupComplete)throw Error('Setup is already complete.');
+    const local=app.getPath('userData');let target=location.root;
+    if(input.useDefault===true){if(location.info().custom){await location.recoverDefault();target=local;}}
+    else if(folderPlan&&folderPlan.mode!=='same'){
+      await saveStore(current=>current);await archive.persist();await topology.flush(); // copy mode verifies a saved source
+      await location.apply(folderPlan);target=folderPlan.target;
+    }else if(!location.info().custom&&!folderPlan)throw Error('Choose a folder first.');
+    await openWorkspace(target);location.root=target;location.pendingRoot=null;folderPlan=null;
+    const settings=validateSettings({...store.settings,theme:input.theme});
+    await saveStore(current=>({...current,settings}));await sitesFile.init(store.sites);
+    if(process.platform==='win32')win.setTitleBarOverlay(titleOverlay(settings.theme));
+    await preferences.save({language:input.language,setupComplete:true,lastSeenVersion:app.getVersion()});return true;
+  });
+  handler('nettest:adapters',async()=>{
+    // Network tests work without a capture driver; only the switch lookup needs one.
+    const [tested,capture]=await Promise.all([netTest.list(),discovery.list()]);
+    const match=a=>capture.adapters.find(c=>process.platform==='win32'?c.name===a.name:c.id===a.id)?.id||'';
+    return {platform:process.platform,capture:{available:capture.available,message:capture.message||''},adapters:tested.adapters.map(a=>({...a,captureId:match(a)}))};
+  });
+  handler('nettest:start',input=>netTest.start(input));
+  handler('nettest:stop',()=>netTest.stop());
+  handler('nettest:status',()=>netTest.status());
   handler('discovery:status',()=>discovery.status());
   handler('discovery:adapters',()=>discovery.list());
   handler('discovery:start',input=>discovery.start(input));
   handler('discovery:stop',()=>discovery.stop());
   handler('discovery:setup',target=>shell.openExternal(target==='npcap'?'https://npcap.com/#download':'https://www.wireshark.org/download.html'));
-  handler('discovery:import',async()=>{const result=await dialog.showOpenDialog(win,{title:'Open Ethernet PCAP with LLDP/CDP',filters:[{name:'PCAP',extensions:['pcap','cap']}],properties:['openFile']});if(result.canceled)return null;const file=result.filePaths[0],stat=await fs.stat(file);if(stat.size>2*1024*1024)throw new Error('Maximum capture file size is 2 MiB.');const reader=new PcapReader();reader.push(await fs.readFile(file));return {neighbors:reader.finish(),source:'import',adapter:'Imported capture',packets:reader.packets,invalid:reader.invalid};});
+  handler('discovery:import',async()=>{const result=await dialog.showOpenDialog(win,{title:preferences.tr('Open LLDP/CDP PCAP'),filters:[{name:'PCAP',extensions:['pcap','cap']}],properties:['openFile']});if(result.canceled)return null;const file=result.filePaths[0],stat=await fs.stat(file);if(stat.size>2*1024*1024)throw new Error('Maximum capture file size is 2 MiB.');const reader=new PcapReader();reader.push(await fs.readFile(file));return {neighbors:reader.finish(),source:'import',adapter:'Imported capture',packets:reader.packets,invalid:reader.invalid};});
   handler('serial:ports', () => SerialPort.list());
-  handler('key:choose', async () => { const result = await dialog.showOpenDialog(win, { title: 'Choose SSH private key', properties: ['openFile'] }); if (result.canceled) return null; selectedKeys.add(result.filePaths[0]); return result.filePaths[0]; });
+  handler('key:choose', async () => { const result = await dialog.showOpenDialog(win, { title: preferences.tr('Choose a key file'), properties: ['openFile'] }); if (result.canceled) return null; selectedKeys.add(result.filePaths[0]); return result.filePaths[0]; });
   handler('sites:export', async () => { await sitesFile.refresh();const result = await dialog.showSaveDialog(win, { defaultPath: 'seruli-sites.json', filters: [{ name: 'JSON', extensions: ['json'] }] }); if (result.canceled) return false;
     if(sitesFile.path&&path.resolve(result.filePath).toLowerCase()===path.resolve(sitesFile.path).toLowerCase())throw Error('This is your linked Site file. Changes are saved there automatically. Choose another file for an export copy.');
     await fs.writeFile(result.filePath, require('./sites-file.cjs').encode(store.sites), { mode: 0o600 }); return true; });
-  handler('sites:import', async () => { await sitesFile.refresh();const revision=sitesFile.revision;const result = await dialog.showOpenDialog(win, { filters: [{ name: 'JSON', extensions: ['json'] }], properties: ['openFile'] }); if (result.canceled) return null; const raw = JSON.parse(await fs.readFile(result.filePaths[0], 'utf8')); const sites = validateSites(raw.sites); const confirm = await dialog.showMessageBox(win, { type: 'question', message: `Replace your workspace with ${sites.length} imported sites?`, detail: sitesFile.path?'This also updates your linked Site file. Export a backup first if needed.':'Export your current sites first if you need a backup.', buttons: ['Cancel', 'Replace'], defaultId: 0, cancelId: 0 }); if (confirm.response !== 1) return null; return (await sitesFile.save(sites,revision)).sites; });
+  handler('sites:import', async () => { await sitesFile.refresh();const revision=sitesFile.revision;const result = await dialog.showOpenDialog(win, { filters: [{ name: 'JSON', extensions: ['json'] }], properties: ['openFile'] }); if (result.canceled) return null; const raw = JSON.parse(await fs.readFile(result.filePaths[0], 'utf8')); const sites = validateSites(raw.sites); const confirm = await dialog.showMessageBox(win, { type: 'question', message: preferences.tr('Replace your workspace with {n} imported sites?',{n:sites.length}), detail: preferences.tr(sitesFile.path?'This also updates your linked Site file. Export a backup first if needed.':'Export your current sites first if you need a backup.'), buttons: [preferences.tr('Cancel'), preferences.tr('Replace')], defaultId: 0, cancelId: 0 }); if (confirm.response !== 1) return null; return (await sitesFile.save(sites,revision)).sites; });
   handler('clipboard:write',text=>{if(typeof text!=='string'||text.length>20000000)throw Error('Clipboard text is too large.');clipboard.writeText(text);return true;});
   handler('log:save', async content => { if (typeof content !== 'string' || content.length > 20000000) throw new Error('Log is too large.'); const result = await dialog.showSaveDialog(win, { defaultPath: `seruli-session-${Date.now()}.txt` }); if (result.canceled) return false; await fs.writeFile(result.filePath, (await terminalText).readableTerminalText(content), { mode: 0o600 }); return true; });
   handler('snippets:save',async input=>{const snippets=validateSnippets(input);await saveStore(current=>({...current,snippets}));return snippets;});
@@ -171,6 +240,8 @@ app.whenReady().then(async () => {
   handler('serial-profile:delete',async id=>{await saveStore(current=>({...current,serialProfiles:(current.serialProfiles||[]).filter(p=>p.id!==id)}));return store.serialProfiles;});
   handler('serial:break',async id=>{const s=sessions.get(id);if(!s?.port?.isOpen)throw new Error('Connect to a serial console first.');if(s.task||s.topologyJob)throw new Error('Wait for the command task to finish.');const set=value=>new Promise((resolve,reject)=>s.port.set({brk:value},error=>error?reject(error):resolve()));try{await set(true);await new Promise(resolve=>setTimeout(resolve,250));}finally{if(s.port.isOpen)await set(false);}});
   handler('ssh:known-hosts', () => listKnownHosts(store));
+  handler('ssh:prompt-answer', input => sshPrompts.answer(input));
+  handler('ssh:forget-host', async row => { await saveStore(current => forgetHostKey(current, row)); return true; });
   handler('ssh:reset-legacy', async (id, fingerprint) => {
     await saveStore(current => {
       if (typeof id !== 'string' || !Object.hasOwn(current.sshLegacy || {}, id)
@@ -277,22 +348,17 @@ app.whenReady().then(async () => {
             algorithms[category] = { append: fallback.algorithms };
           }
           if (!reused.has(category) && !approved.has(category)) {
-            const result = await dialog.showMessageBox(win, {
-              type: 'warning',
-              message: `Use legacy SSH ${fallback.label} for ${key}?`,
-              detail: `The usual settings could not negotiate ${fallback.label}. Older algorithms can offer weaker protection. Continue only if you trust this device and expect its SSH setup to require compatibility.\n\n${fallback.algorithms.join(', ')}`,
-              buttons: ['Cancel', 'Retry with legacy SSH'], defaultId: 0, cancelId: 0,
-              checkboxLabel: 'Remember this setting for this device after login', checkboxChecked: false,
-            });
+            const result = await sshPrompts.ask(id, { action: 'legacy', endpoint: key, label: fallback.label, algorithms: fallback.algorithms,
+              site: session.context.siteName || '', device: session.context.deviceName || '' });
             if (sessions.get(id) !== session) return;
-            if (result.response !== 1) {
-              fail(`${error.message}. Legacy SSH retry cancelled.`);
+            if (!result.accepted) {
+              fail(preferences.tr('{error}. Legacy SSH retry cancelled.',{error:error.message}));
               return;
             }
             approved.add(category);
-            if (result.checkboxChecked) remember.add(category);
+            if (result.remember) remember.add(category);
           }
-          emit({ id, type: 'notice', message: `Retrying with legacy SSH ${fallback.label}…` });
+          emit({ id, type: 'notice', message: preferences.tr('Retrying with legacy SSH {label}…',{label:preferences.tr(fallback.label)}) });
           startClient();
         } catch (retryError) {
           if (sessions.get(id) === session) fail(retryError.message);
@@ -363,10 +429,10 @@ app.whenReady().then(async () => {
                 return;
               }
               reviewing = true;
-              const { response } = await dialog.showMessageBox(win, hostPrompt(review, session.context, legacyWarning));
+              const { accepted } = await sshPrompts.ask(id, hostPrompt(review, session.context, legacyWarning));
               reviewing = false;
               if (sessions.get(id) !== session) return;
-              if (response !== 1) throw new Error('SSH connection cancelled. No host key was saved.');
+              if (!accepted) throw new Error('SSH connection cancelled. No host key was saved.');
               if (recipes.get(id) !== recipe) throw new Error('Connection details expired. Start a new connection.');
               checkCurrent(store.knownHosts, review);
             }
@@ -413,5 +479,5 @@ app.whenReady().then(async () => {
   await win.loadFile(path.join(__dirname, '../dist/index.html'));
 });
 let flushedOnQuit=false;
-app.on('before-quit',event=>{if(flushedOnQuit)return;event.preventDefault();for(const id of sessions.keys())close(id,'manual');Promise.allSettled([...pendingLogs,sitesFile?.stop(),saving,archive?.saving,vault?.queue,discovery.shutdown(),topology?.flush()]).then(()=>{flushedOnQuit=true;app.quit();});});
+app.on('before-quit',event=>{if(flushedOnQuit)return;event.preventDefault();for(const id of sessions.keys())close(id,'manual');Promise.allSettled([...pendingLogs,sitesFile?.stop(),saving,archive?.saving,vault?.queue,discovery.shutdown(),netTest.stop(),topology?.flush()]).then(()=>{flushedOnQuit=true;app.quit();});});
 app.on('window-all-closed', () => app.quit());
