@@ -1,0 +1,2 @@
+// Lines a device prints when it rejects a command. Anchored to the start of a line so config text does not match.
+export const CLI_REJECTED=/(^|\n)\s*(?:%\s*(?:Invalid|Error|Incomplete|Ambiguous|Authorization|Permission|Privilege|Access|Unrecognized|Unknown command|Wrong parameter|Too many parameters)|error:|syntax error|unknown command|invalid command|command not found|not authorized|permission denied|access.denied|bad command name|expected end of command|command parse error|Command fail\b|Unknown action \d)/i;

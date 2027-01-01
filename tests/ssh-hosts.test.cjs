@@ -103,4 +103,17 @@ test('closing a session or the page answers its waiting questions with Cancel, o
   assert.equal(prompts.answer({ promptId: sent[0].promptId, accepted: true }), false);
   assert.equal(prompts.answer({ promptId: sent[1].promptId, accepted: 'yes', remember: 1 }), true);
   assert.deepEqual(await second, { accepted: false, remember: false });
+  const kbd = prompts.ask('three', { action: 'kbdint', prompts: [{ prompt: 'OTP:', echo: true }] });
+  assert.equal(prompts.answer({ promptId: sent[3].promptId, accepted: true, responses: ['123456'] }), true);
+  assert.deepEqual(await kbd, { accepted: true, remember: false, responses: ['123456'] });
+});
+test('the saved password only answers a password question, and the login limit pauses while the user types',async()=>{
+  const {asksForPassword,loginTimer}=require('../electron/ssh-prompts.cjs');
+  const ask=(prompt,echo=false)=>asksForPassword([{prompt,echo}]);
+  assert.equal(ask('Password: '),true);assert.equal(ask("admin@sw's password:"),true);
+  for(const prompt of ['One-time password: ','OTP:','Verification code:','Token password:','Enter new password:','PIN:'])assert.equal(ask(prompt),false,prompt);
+  assert.equal(ask('Password:',true),false);
+  const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));let expired=0;
+  const timer=loginTimer(40,()=>expired++);timer.pause();await wait(80);assert.equal(expired,0);timer.resume();await wait(80);assert.equal(expired,1);
+  const stopped=loginTimer(20,()=>expired++);stopped.stop();stopped.resume();await wait(50);assert.equal(expired,1);
 });

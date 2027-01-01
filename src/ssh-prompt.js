@@ -12,20 +12,29 @@ export function sshPrompts({api,esc,icon,refreshIcons,copy,focusSession}){
       replace:[tr('SSH host key changed for {endpoint}',values),tr('Replace and connect')],
       match:[tr('Use legacy SSH for {endpoint}?',values),tr('Allow once and connect')],
       legacy:[tr('Use legacy SSH {label} for {host}?',{label:tr(p.label),host:p.endpoint}),tr('Retry with legacy SSH')],
+      kbdint:[tr('SSH authentication for {endpoint}',values),tr('Continue')],
     }[p.action];
     const danger=p.action==='replace';
+    const body=p.action==='kbdint'
+      ? `${p.name?`<p><strong>${esc(p.name)}</strong></p>`:''}${p.instructions?`<p class="form-hint">${esc(p.instructions)}</p>`:''}${(p.prompts||[]).map((item,i)=>`<label class="field">${esc(item.prompt||tr('Response'))}<input name="kbdint-${i}" type="${item.echo?'text':'password'}" autocomplete="off"/></label>`).join('')}`
+      : p.action==='legacy'
+        ? `<p>${esc(tr('The usual settings could not negotiate {label}. Older algorithms can offer weaker protection. Continue only if you trust this device and expect its SSH setup to require compatibility.',{label:tr(p.label)}))}</p><code class="ssh-algorithms">${p.algorithms.map(esc).join('<br>')}</code>
+        <label class="check-field"><input type="checkbox" name="remember"/> ${tr('Remember this setting for this device after login')}</label>`
+        : keys.map((k,i)=>key(k[0],k[1],k[2],i)).join('')+`<p class="form-hint">${tr('Verify the presented fingerprint with the device administrator or console before continuing. Cancel if unsure.')}</p>`;
     return {keys,html:`<form method="dialog" class="ssh-card ${danger?'ssh-danger':''}">
-      <header><span class="ssh-mark">${icon('shield-check')}</span><div><h2 id="ssh-prompt-title">${esc(title)}</h2><p>${esc([tr(p.site),p.device].filter(Boolean).join(' · '))}</p></div></header>
+      <header><span class="ssh-mark">${icon(p.action==='kbdint'?'key-round':'shield-check')}</span><div><h2 id="ssh-prompt-title">${esc(title)}</h2><p>${esc([tr(p.site),p.device].filter(Boolean).join(' · '))}</p></div></header>
       ${danger?`<p class="ssh-warning">${tr('This may be a different device or an intercepted connection.')}</p>`:''}
       ${p.warning?`<p class="ssh-warning">${esc(tr(p.warning))}</p>`:''}
-      ${p.action==='legacy'?`<p>${esc(tr('The usual settings could not negotiate {label}. Older algorithms can offer weaker protection. Continue only if you trust this device and expect its SSH setup to require compatibility.',{label:tr(p.label)}))}</p><code class="ssh-algorithms">${p.algorithms.map(esc).join('<br>')}</code>
-        <label class="check-field"><input type="checkbox" name="remember"/> ${tr('Remember this setting for this device after login')}</label>`
-        :keys.map((k,i)=>key(k[0],k[1],k[2],i)).join('')+`<p class="form-hint">${tr('Verify the presented fingerprint with the device administrator or console before continuing. Cancel if unsure.')}</p>`}
-      <div class="modal-footer"><button type="button" class="button secondary" data-answer="no">${tr('Cancel')}</button><button type="button" class="button ${danger?'danger-button':'primary'}" data-answer="yes">${esc(confirm)}</button></div></form>`};
+      ${body}
+      <div class="modal-footer"><button type="button" class="button secondary" data-answer="no">${tr('Cancel')}</button><button type="${p.action==='kbdint'?'submit':'button'}" class="button ${danger?'danger-button':'primary'}" data-answer="yes">${esc(confirm)}</button></div></form>`};
   }
   function answer(accepted){
     if(!current)return;const prompt=current,remember=dialog.querySelector('[name="remember"]')?.checked===true;
-    finish();api.answerSshPrompt({promptId:prompt.promptId,accepted,remember}).catch(()=>{});
+    const payload={promptId:prompt.promptId,accepted,remember};
+    if(prompt.action==='kbdint'){
+      payload.responses=(prompt.prompts||[]).map((_,i)=>{const el=dialog.querySelector(`[name="kbdint-${i}"]`);const val=el?.value??'';if(el)el.value='';return val;});
+    }
+    finish();api.answerSshPrompt(payload).catch(()=>{});
   }
   function finish(){const done=current;current=null;const closing=dialog;dialog=null;closing.close();closing.remove();if(done)focusSession(done.sessionId);next();}
   function next(){
@@ -35,8 +44,9 @@ export function sshPrompts({api,esc,icon,refreshIcons,copy,focusSession}){
     const {html,keys}=content(current);dialog.innerHTML=html;
     dialog.querySelector('[data-answer="no"]').onclick=()=>answer(false);dialog.querySelector('[data-answer="yes"]').onclick=()=>answer(true);
     dialog.querySelectorAll('[data-copy]').forEach(b=>b.onclick=()=>copy(keys[b.dataset.copy][2]));
-    dialog.querySelector('form').onsubmit=e=>e.preventDefault();
-    if(!dialog.open)dialog.showModal();refreshIcons();dialog.querySelector('[data-answer="no"]').focus();
+    dialog.querySelector('form').onsubmit=e=>{e.preventDefault();if(current?.action==='kbdint')answer(true);};
+    if(!dialog.open)dialog.showModal();refreshIcons();
+    ((current.action==='kbdint'&&dialog.querySelector('input'))||dialog.querySelector('[data-answer="no"]')).focus();
   }
   api.onSshPrompt?.(message=>{
     if(message.dismiss){const at=queue.findIndex(p=>p.promptId===message.dismiss);if(at>=0)queue.splice(at,1);else if(current?.promptId===message.dismiss)finish();return;}

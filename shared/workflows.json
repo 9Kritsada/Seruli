@@ -4,6 +4,11 @@
     {"id":"cisco-nxos","name":"Cisco NX-OS","commands":"terminal length 0\nshow running-config"},
     {"id":"aruba-cx","name":"Aruba AOS-CX","commands":"no page\nshow running-config"},
     {"id":"junos","name":"Juniper Junos (operational mode)","commands":"set cli screen-length 0\nshow configuration | display set"},
+    {"id":"huawei-vrp","name":"Huawei VRP","commands":"screen-length 0 temporary\ndisplay current-configuration"},
+    {"id":"h3c-comware","name":"H3C / HPE Comware","commands":"screen-length disable\ndisplay current-configuration"},
+    {"id":"mikrotik","name":"MikroTik RouterOS","commands":"/export terse"},
+    {"id":"ruijie","name":"Ruijie RGOS","commands":"terminal length 0\nshow running-config"},
+    {"id":"fortigate","name":"FortiGate (FortiOS)","commands":"show","note":"FortiOS pages long output by default, which stops the capture. Set output to standard under config system console first; this changes a device setting."},
     {"id":"custom","name":"Custom / other device","commands":"show running-config"}
   ],
   "snippets": [
@@ -12,6 +17,11 @@
     {"id":"builtin-ios-backup","name":"Display running configuration","vendor":"Cisco IOS","commands":"terminal length 0\nshow running-config","description":"Disable paging for this session, then display configuration."},
     {"id":"builtin-aruba-interfaces","name":"Interface overview","vendor":"Aruba AOS-CX","commands":"show interface brief","description":"List interface state."},
     {"id":"builtin-junos-interfaces","name":"Interface summary","vendor":"Juniper Junos","commands":"show interfaces terse","description":"List interface addresses and state."},
-    {"id":"builtin-junos-config","name":"Configuration as set commands","vendor":"Juniper Junos","commands":"set cli screen-length 0\nshow configuration | display set","description":"Display the permitted configuration in operational mode."}
+    {"id":"builtin-junos-config","name":"Configuration as set commands","vendor":"Juniper Junos","commands":"set cli screen-length 0\nshow configuration | display set","description":"Display the permitted configuration in operational mode."},
+    {"id":"builtin-huawei-interfaces","name":"Interface brief","vendor":"Huawei VRP","commands":"display interface brief","description":"List Huawei VRP interfaces and link status."},
+    {"id":"builtin-h3c-interfaces","name":"Interface brief","vendor":"H3C / HPE Comware","commands":"display interface brief","description":"List Comware interfaces and link status."},
+    {"id":"builtin-mikrotik-interfaces","name":"Interface list","vendor":"MikroTik RouterOS","commands":"/interface print","description":"List RouterOS interfaces and running state."},
+    {"id":"builtin-ruijie-interfaces","name":"Interface status","vendor":"Ruijie RGOS","commands":"show interfaces status","description":"List Ruijie switch ports and their status."},
+    {"id":"builtin-fortigate-interfaces","name":"Physical interfaces","vendor":"FortiGate","commands":"get system interface physical","description":"List FortiGate physical ports, IPs and link state."}
   ]
 }

@@ -103,3 +103,20 @@ test('floors on one row stay level when only one of them has a double link',asyn
   const boxes=[...d.topologySvg(g,d.layoutGraph(g,'core')).matchAll(/class="topo-band"><rect x="[\d.-]+" y="([\d.-]+)" width="[\d.-]+" height="([\d.-]+)"/g)].map(m=>m[1]+':'+m[2]);
   assert.equal(boxes.length,2);assert.equal(boxes[0],boxes[1]);
 });
+test('Huawei VRP, H3C Comware and MikroTik neighbor outputs parse cleanly',async()=>{
+  const {parseNeighbors}=await model;
+  const vrp=parseNeighbors('XGigabitEthernet0/0/1 has 1 neighbor(s):\nNeighbor index : 1\nChassis ID : 0011-2233-4455\nPort ID : XGigabitEthernet0/0/24\nSystem name : CORE-HW-01\nSystem description : Huawei VRP\nManagement address value : 10.0.0.10\n','LLDP','vrp');
+  assert.equal(vrp.neighbors.length,1);assert.equal(vrp.neighbors[0].localPort,'XGigabitEthernet0/0/1');assert.equal(vrp.neighbors[0].remotePort,'XGigabitEthernet0/0/24');assert.deepEqual(vrp.neighbors[0].addresses,['10.0.0.10']);
+  const comware=parseNeighbors('LLDP neighbor-information of port 1[Ten-GigabitEthernet1/0/1]:\nLLDP neighbor index : 1\nChassis ID : 0011-2233-4466\nPort ID : Ten-GigabitEthernet1/0/24\nSystem name : H3C-CORE\nManagement address : 10.0.0.20\n','LLDP','comware');
+  assert.equal(comware.neighbors.length,1);assert.equal(comware.neighbors[0].localPort,'Ten-GigabitEthernet1/0/1');assert.equal(comware.neighbors[0].name,'H3C-CORE');assert.deepEqual(comware.neighbors[0].addresses,['10.0.0.20']);
+  const mt=parseNeighbors(' 0 interface=sfp-sfpplus1,bridge address=10.0.0.30 address4=10.0.0.30 mac-address=D4:CA:6D:11:22:33\n   identity="CORE-MT" platform="MikroTik" board="CCR2004" interface-name="sfp-sfpplus24"\n','LLDP','mikrotik');
+  assert.equal(mt.neighbors.length,1);assert.equal(mt.neighbors[0].localPort,'sfp-sfpplus1');assert.equal(mt.neighbors[0].remotePort,'sfp-sfpplus24');assert.equal(mt.neighbors[0].name,'CORE-MT');assert.deepEqual(mt.neighbors[0].addresses,['10.0.0.30']);
+  assert.equal(parseNeighbors('Flags: X - disabled\n','LLDP','mikrotik').empty,true);
+});
+test('indented Comware output parses, and a MikroTik neighbor without a port name is skipped',async()=>{
+  const {parseNeighbors}=await model;
+  const cw=parseNeighbors('LLDP neighbor-information of port 1[GigabitEthernet1/0/1]:\nLLDP agent nearest-bridge:\n LLDP Neighbor index : 1\n Chassis type        : MAC address\n Chassis ID          : 1025-4125-4125\n Port ID             : Ethernet1/0/25\n System name         : BQL-Gateway\n System description  :\n   H3C Comware Platform Software\n','LLDP','comware');
+  assert.equal(cw.neighbors.length,1);assert.equal(cw.neighbors[0].remotePort,'Ethernet1/0/25');assert.equal(cw.neighbors[0].name,'BQL-Gateway');
+  const mt=parseNeighbors(' 0 R interface=ether1 mac-address=D4:CA:6D:11:22:33 identity="A" interface-name="ether2"\n 1 interface=ether3 mac-address=AA:BB:CC:11:22:33 identity="cam"\n','LLDP','mikrotik');
+  assert.deepEqual(mt.neighbors.map(n=>n.name),['A']);
+});

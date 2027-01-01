@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, Menu, shell, safeStorage, clipboard, net } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, Menu, shell, safeStorage, clipboard, session } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const crypto = require('node:crypto');
@@ -6,7 +6,7 @@ const { SerialPort } = require('serialport');
 const { Client } = require('ssh2');
 const { sshCompatibilityFailure, selectedLegacyAlgorithms } = require('./ssh-compatibility.cjs');
 const { hostTarget, preferredHostKeys, inspectHostKey, checkCurrent, saveVerifiedHost, savedLegacy, hostPrompt, listKnownHosts, forgetHostKey } = require('./ssh-hosts.cjs');
-const { SshPrompts } = require('./ssh-prompts.cjs');
+const { SshPrompts, asksForPassword, loginTimer } = require('./ssh-prompts.cjs');
 const { validateSites, serialOptions, validateSettings, validateSnippets } = require('./model.cjs');
 const { Archive } = require('./archive.cjs');
 const { CommandRunner, promptAtEnd } = require('./command-runner.cjs');
@@ -168,8 +168,9 @@ app.whenReady().then(async () => {
   handler('store:save', async (sites,revision) => (await sitesFile.save(sites,revision)).sites);
   // Release notes open once after an update; the version is recorded here, not taken from the page.
   handler('release:pending',()=>preferences.value.lastSeenVersion!==app.getVersion());
-  // net.fetch follows the system proxy, which plain Node fetch does not.
-  const updater=new Updater({current:app.getVersion(),dir:path.join(app.getPath('userData'),'updates'),fetch:(url,options)=>net.fetch(url,options)});
+  // Use an in-memory session so update checks follow the system proxy without initializing the disk cookie store / macOS Keychain on startup.
+  const updaterSession=session.fromPartition('seruli-updater');
+  const updater=new Updater({current:app.getVersion(),dir:path.join(app.getPath('userData'),'updates'),fetch:(url,options)=>updaterSession.fetch(url,{...options,credentials:'omit'})});
   handler('update:check',()=>updater.check());
   handler('update:page',()=>shell.openExternal(RELEASES_PAGE));
   handler('update:cancel',()=>updater.cancel());
@@ -199,12 +200,39 @@ app.whenReady().then(async () => {
     else if(folderPlan&&folderPlan.mode!=='same'){
       await saveStore(current=>current);await archive.persist();await topology.flush();await cableTests.flush(); // copy mode verifies a saved source
       await location.apply(folderPlan);target=folderPlan.target;
+      await unlinkForOtherWorkspace(folderPlan);
     }else if(!location.info().custom&&!folderPlan)throw Error('Choose a folder first.');
     await openWorkspace(target);location.root=target;location.pendingRoot=null;folderPlan=null;
     const settings=validateSettings({...store.settings,theme:input.theme});
     await saveStore(current=>({...current,settings}));await sitesFile.init(store.sites);
     if(process.platform==='win32')win.setTitleBarOverlay(titleOverlay(settings.theme));
     await preferences.save({language:input.language,setupComplete:true,lastSeenVersion:app.getVersion()});return true;
+  });
+  handler('data-folder:open',async()=>{const error=await shell.openPath(dataRoot);if(error)throw new Error(error);return true;});
+  handler('data-folder:choose',async()=>{
+    const picked=await dialog.showOpenDialog(win,{properties:['openDirectory','createDirectory']});if(picked.canceled)return null;
+    folderPlan=await location.choose(picked.filePaths[0]);
+    const info=folderPlan.mode==='same'?await location.inspect(location.root).catch(()=>({})):folderPlan;
+    return {path:folderPlan.target,mode:folderPlan.mode,sites:info.sites||0,devices:info.devices||0};
+  });
+  // A linked Site file belongs to the workspace being left: keeping the link would overwrite that file
+  // with the other workspace's sites on the next save. A copy is the same workspace, so it stays linked.
+  async function unlinkForOtherWorkspace(plan){if(plan.mode!=='copy'&&sitesFile.path)await sitesFile.detach();}
+  handler('data-folder:default-preview',async()=>{const plan=await location.defaultPlan();return {mode:plan.mode,path:plan.target,sites:plan.sites||0,devices:plan.devices||0};});
+  handler('data-folder:apply',async(input={})=>{
+    if(sessions.size||connectingCount)throw Error('Disconnect active sessions before changing the data folder.');
+    let plan=folderPlan;
+    if(input.useDefault===true){plan=await location.defaultPlan();}
+    if(!plan)throw Error('Choose a folder first.');
+    if(plan.mode==='same'){folderPlan=null;return location.info();}
+    if(plan.mode==='copy'){await Promise.allSettled([...pendingLogs]);await saveStore(current=>current);await archive.persist();await topology.flush();await cableTests.flush();}
+    await location.apply(plan);
+    await unlinkForOtherWorkspace(plan);
+    const target=plan.target;
+    await openWorkspace(target);location.root=target;location.pendingRoot=null;folderPlan=null;
+    await sitesFile.init(store.sites);
+    if(process.platform==='win32')win.setTitleBarOverlay(titleOverlay(validateSettings(store.settings).theme));
+    return location.info();
   });
   handler('nettest:adapters',async()=>{
     // Network tests work without a capture driver; only the switch lookup needs one.
@@ -247,6 +275,7 @@ app.whenReady().then(async () => {
     const result=await dialog.showSaveDialog(win,{defaultPath:`${name}-${entry.id.slice(0,8)}.${raw&&entry.kind==='log'?'log':'txt'}`,filters:[{name:raw?'Original archive':'Readable UTF-8 text',extensions:[raw&&entry.kind==='log'?'log':'txt']}]});
     if(result.canceled)return false;for(let i=0;i<entries.length;i++)await archive.exportText(entries[i].id,result.filePath,{raw,append:i>0});return true;
   });
+  handler('archive:delete',id=>archive.remove(id));
   handler('backup:save',input=>archive.saveBackup({...input,context:contextFor(input.context||{})}));
   handler('session:task',async(id,input)=>{
     const s=sessions.get(id);if(!s)throw new Error('Session is disconnected.');if(s.task||s.topologyJob)throw new Error('Another command task is already running.');
@@ -300,7 +329,7 @@ app.whenReady().then(async () => {
     const key = `${host.address}:${host.port}`;
     const options = {
       host: host.address, port: host.port, username: host.username,
-      readyTimeout: 20000, keepaliveInterval: 15000, keepaliveCountMax: 3,
+      readyTimeout: 0, // loginTimer enforces the limit so it can pause for questions keepaliveInterval: 15000, keepaliveCountMax: 3,
     };
     if (config.keyPath) {
       if (!fromVault && !selectedKeys.has(config.keyPath)) throw new Error('Choose the private key using Browse first.');
@@ -333,13 +362,42 @@ app.whenReady().then(async () => {
     const startClient = () => {
       const client = new Client();
       session.client = client;
+      let timer;
       const isCurrent = () => sessions.get(id) === session && session.client === client;
       let authenticated = false;
       let reviewing = false;
+      let kbdAutoUsed = false;
       let handshake;
       client.once('handshake', details => { handshake = details; });
+      client.on('keyboard-interactive', (name, instructions, _lang, prompts, finish) => {
+        if (!isCurrent() || !Array.isArray(prompts) || !prompts.length) { finish([]); return; }
+        if (!kbdAutoUsed && options.password && asksForPassword(prompts)) {
+          kbdAutoUsed = true;
+          finish([options.password]);
+          return;
+        }
+        timer?.pause();
+        sshPrompts.ask(id, {
+          action: 'kbdint',
+          endpoint: key,
+          name: String(name || '').slice(0, 200),
+          instructions: String(instructions || '').slice(0, 1000),
+          prompts: prompts.slice(0, 8).map(p => ({ prompt: String(p.prompt || '').slice(0, 200), echo: Boolean(p.echo) })),
+          site: session.context.siteName || '',
+          device: session.context.deviceName || '',
+        }).then(result => {
+          timer?.resume();
+          if (!isCurrent()) { finish([]); return; }
+          if (!result.accepted) { finish([]); fail('SSH authentication cancelled.'); return; }
+          finish(prompts.map((_, i) => String(result.responses?.[i] ?? '')));
+        }).catch(() => {
+          finish([]);
+          if (isCurrent()) fail('SSH authentication cancelled.');
+        });
+      });
 
       client.on('error', async error => {
+        timer?.stop();
         if (!isCurrent()) return;
         // The server or ssh2 may time out while the user compares fingerprints.
         // Hold the tab open and check the exact reviewed key on a fresh transport.
@@ -388,11 +446,13 @@ app.whenReady().then(async () => {
         }
       });
       client.on('close', () => {
+        timer?.stop();
         if (!isCurrent()) return;
         if (reviewing) session.client = undefined;
         else close(id, 'remote', session);
       });
       client.on('ready', async () => {
+        timer?.stop();
         if (!isCurrent()) return;
         authenticated = true;
         if (!acceptedKey) { fail('Missing SSH host key verification.'); return; }
@@ -429,8 +489,13 @@ app.whenReady().then(async () => {
       });
 
       const hostAlgorithms = preferredHostKeys(store.knownHosts, target);
+      timer = loginTimer(20000, () => {
+        client.emit('error', Object.assign(new Error('Timed out while waiting for handshake'), { level: 'client-timeout' }));
+        client.destroy();
+      });
       client.connect({
         ...options,
+        tryKeyboard: true,
         algorithms: { ...algorithms, serverHostKey: hostAlgorithms.concat(algorithms.serverHostKey?.append || []) },
         hostVerifier: (rawKey, verify) => {
           if (!isCurrent()) { verify(false); return; }

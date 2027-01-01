@@ -1,6 +1,14 @@
 // Shown inside the app. Newest first; the first entry must match the version in package.json.
 const item=(type,en,th)=>({type,en,th});
 export const releaseNotes=[
+  {version:'0.13.4',date:'2027-01-01',items:[
+    item('new','Huawei VRP, H3C / HPE Comware, MikroTik, Ruijie and FortiGate: config backup profiles and command snippets. Huawei, H3C, MikroTik and Ruijie (experimental) also in Site topology. Not yet tested on real hardware.','รองรับ Huawei VRP, H3C / HPE Comware, MikroTik, Ruijie และ FortiGate ในการ backup config และ Command snippets ส่วน Huawei, H3C, MikroTik และ Ruijie (ทดลอง) ใช้กับผังเครือข่ายได้ด้วย ยังไม่ได้ทดสอบกับอุปกรณ์จริง'),
+    item('new','A build for Intel Macs.','มีตัวติดตั้งสำหรับ Mac ชิป Intel'),
+    item('new','SSH keyboard-interactive login, including one-time codes.','ล็อกอิน SSH แบบ keyboard-interactive ได้ รวมถึงรหัส OTP'),
+    item('new','Open or change the data folder in Settings, and delete saved logs and config snapshots.','เปิดหรือเปลี่ยนโฟลเดอร์ข้อมูลได้ในการตั้งค่า และลบ log กับ config ที่บันทึกไว้ได้'),
+    item('fixed','More device error messages are refused instead of being saved as a config backup.','ข้อความ error ของอุปกรณ์ถูกปฏิเสธมากขึ้น ไม่ถูกบันทึกเป็น config backup'),
+    item('fixed','Checking for updates no longer opens the macOS Keychain at startup.','การตรวจอัปเดตตอนเปิดแอปไม่เรียก macOS Keychain แล้ว'),
+  ]},
   {version:'0.13.3',date:'2026-12-29',items:[
     item('improved','Easier on the eyes: the app around the terminal is now a calm neutral, while the terminal keeps the theme colours.','สบายตาขึ้น: ส่วนของแอปรอบ Terminal เป็นโทนกลาง ส่วน Terminal ยังใช้สีตาม Theme'),
     item('new','Cable discovery can save results to a project, with an optional LAN port name, and export them as CSV.','หน้าตรวจปลายสาย LAN บันทึกผลลงโปรเจกต์ได้ ใส่ชื่อพอร์ต LAN หรือไม่ก็ได้ และส่งออกเป็น CSV'),

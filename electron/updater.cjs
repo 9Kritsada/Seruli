@@ -6,7 +6,7 @@ const exec=promisify(execFile);
 const REPO='9Kritsada/Seruli';
 const LATEST=`https://api.github.com/repos/${REPO}/releases/latest`;
 const PAGE='https://seruli.9krits.com/download/';
-const ASSET={'darwin-arm64':/^Seruli-[\d.]+-arm64\.dmg$/,'win32-x64':/^Seruli\.Setup\.[\d.]+\.exe$/};
+const ASSET={'darwin-arm64':/^Seruli-[\d.]+-arm64\.dmg$/,'darwin-x64':/^Seruli-[\d.]+(?:-x64)?\.dmg$/,'win32-x64':/^Seruli\.Setup\.[\d.]+\.exe$/};
 const MAX_BYTES=600e6;
 // Waits for the app to quit, swaps the bundle and reopens it; the old one comes back if the swap fails.
 const SWAP=`pid=$1 app=$2 new=$3 open=$4

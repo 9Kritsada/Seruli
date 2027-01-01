@@ -1,5 +1,6 @@
 const {stripVTControlCharacters}=require('node:util');
 const {readableTerminalText}=require('../shared/terminal-text.mjs');
+const {CLI_REJECTED}=require('../shared/cli-errors.mjs');
 function validateCommands(value){
   if(typeof value!=='string'||value.length>16000||/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(value))throw new Error('Commands must be plain text (maximum 16,000 characters).');
   const commands=value.replace(/\r\n?/g,'\n').split('\n').map(c=>c.trim()).filter(Boolean);
@@ -31,7 +32,7 @@ class CommandRunner {
     if(this.mode==='capture'?prompt!==this.basePrompt:promptRoot(prompt)!==promptRoot(this.basePrompt))return;
     clearTimeout(this.timer);
     const output=cleanOutput(this.buffer,this.commands[this.index],prompt);
-    if(/(^|\n)\s*(?:%\s*(?:Invalid|Error|Incomplete|Ambiguous|Authorization|Permission|Privilege|Access)|error:|syntax error|unknown command|invalid command|command not found|not authorized|permission denied|access.denied)/i.test(output)){this.fail('The device rejected a command. Check its output and choose the correct profile or commands.');return;}
+    if(CLI_REJECTED.test(output)){this.fail('The device rejected a command. Check its output and choose the correct profile or commands.');return;}
     if(this.mode==='capture'&&/\bACCESS-DENIED\b/.test(output)){this.fail('Configuration contains ACCESS-DENIED placeholders. Use an account allowed to view the full configuration.');return;}
     this.outputs.push(output);this.basePrompt=prompt;this.next();
   }

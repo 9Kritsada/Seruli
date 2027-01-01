@@ -29,3 +29,13 @@ test('a stalled or cancelled download stops and leaves no file',async t=>{
     await assert.rejects(running,message);assert.deepEqual(await fs.readdir(updater.dir),[]);
   }
 });
+test('Intel macOS selects x64 installers and ignores arm64 builds',async t=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'seruli-update-x64-'));t.after(()=>fs.rm(dir,{recursive:true,force:true}));
+  const info={tag_name:'v0.14.0',assets:[
+    {name:'Seruli-0.14.0-arm64.dmg',size:body.length,digest:'sha256:'+digest,browser_download_url:'https://github.com/9Kritsada/Seruli/releases/download/v0.14.0/Seruli-0.14.0-arm64.dmg'},
+    {name:'Seruli-0.14.0.dmg',size:body.length,digest:'sha256:'+digest,browser_download_url:'https://github.com/9Kritsada/Seruli/releases/download/v0.14.0/Seruli-0.14.0.dmg'},
+  ]};
+  const updater=new Updater({current:'0.13.3',dir:path.join(dir,'updates'),platform:'darwin',arch:'x64',fetch:fake(info)});
+  assert.deepEqual(await updater.check(),{available:true,current:'0.13.3',version:'0.14.0',installable:true});
+  assert.equal(updater.found.asset.name,'Seruli-0.14.0.dmg');
+});

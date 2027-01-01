@@ -34,3 +34,23 @@ test('snippets validate controls and permit sequential configuration-mode prompt
 test('config diff retains indentation, additions/deletions and reconstructs both sides for large blocks',async()=>{
   const {diffConfig}=await import('../src/config-diff.js');for(const [a,b] of [['a\n b\nc','a\n  b\nd'],['same','same'],['','new'],[Array(1200).fill('old').join('\n'),Array(1200).fill('new').join('\n')]]){const d=diffConfig(a,b);assert.equal(d.rows.filter(r=>r.type!=='add').map(r=>r.text).join('\n'),a);assert.equal(d.rows.filter(r=>r.type!=='remove').map(r=>r.text).join('\n'),b);}
 });
+test('archives can delete saved backups and completed logs, but refuse active logs',async()=>{
+  const root=await fs.mkdtemp(path.join(os.tmpdir(),'seruli-archive-del-'));const archive=new Archive(root);await archive.init();
+  const backup=await archive.saveBackup({context:{siteName:'HQ',deviceName:'SW1'},label:'Temp',content:'hostname SW1\n'});
+  const backupFile=archive.absolute(archive.find(backup.id).file);
+  assert.equal(await archive.remove(backup.id),true);
+  await assert.rejects(fs.stat(backupFile),{code:'ENOENT'});
+  assert.equal((await archive.list()).length,0);
+  const log=await archive.startLog({siteName:'HQ',deviceName:'SW1'});
+  await assert.rejects(archive.remove(log.id),/Disconnect/);
+  await log.finish();
+  assert.equal(await archive.remove(log.id),true);
+  const reopened=new Archive(root);await reopened.init();assert.equal((await reopened.list()).length,0);
+  await fs.rm(root,{recursive:true,force:true});
+});
+test('vendor error messages are never saved as a config capture',async()=>{
+  for(const error of ["% Unrecognized command found at '^' position.",'% Wrong parameter found','bad command name export (line 1 column 2)','command parse error before \'x\'','Command fail. Return code -1','Unknown action 0']){
+    let task;task=new CommandRunner({commands:'show',prompt:'dev#',mode:'capture',write:async()=>{setImmediate(()=>task.feed('show\r\n'+error+'\r\ndev#'));}});
+    await assert.rejects(task.start(),/rejected/,error);
+  }
+});

@@ -88,6 +88,7 @@ Download the latest installers for **macOS** and **Windows** from [GitHub Releas
 
 > [!NOTE]
 > - Releases may trail the latest commits on `main`.
+> - On macOS, pick `-arm64.dmg` for Apple Silicon or `-x64.dmg` for Intel.
 > - macOS builds are ad-hoc signed but not notarized. If macOS blocks the first launch, open **System Settings → Privacy & Security** and choose **Open Anyway**.
 > - Windows installers are unsigned, so SmartScreen may show a warning on first launch.
 > - From 0.13.3, Seruli checks GitHub Releases each time it starts and can update itself. It verifies the SHA-256 checksum before installing; on Windows the installer opens for you to finish. You can also check under **Settings → About**.
@@ -112,7 +113,7 @@ On first launch, the setup screen lets you configure:
 - **Theme** — 65 dark and light themes
 - **Data folder** — Use the default system location or pick a custom folder
 
-> Language and theme can be changed anytime in **Settings**. The data folder is chosen once during initial setup.
+> Language and theme can be changed anytime in **Settings**. The data folder can be opened or changed under **Settings → Data & sync**; disconnect active sessions first. Switching to a different workspace turns off a linked Site data file, without changing the file.
 
 ---
 
@@ -123,7 +124,7 @@ For full workflows, shortcuts, and vendor notes, read the complete **[User Guide
 ### Serial & SSH
 
 - **Serial console** with saved serial profiles (default `9600 8N1`) and USB adapter serial-number matching.
-- **SSH client** supporting password or private-key authentication with OS-encrypted credential profiles.
+- **SSH client** supporting password, private-key or keyboard-interactive (including one-time code) authentication with OS-encrypted credential profiles.
 - **Terminal productivity** — Multi-tab sessions, resizable split view, literal scrollback search (`Cmd/Ctrl + F`), auto-reconnect with bounded backoff, and live highlighting of IPs, MACs, interfaces, and up/down states.
 
 ### In-App SSH Host Key Verification
@@ -135,7 +136,7 @@ For full workflows, shortcuts, and vendor notes, read the complete **[User Guide
 ### Logs, Config Backups & Snippets
 
 - **Automatic session logs** recorded natively in the background and rendered in the same terminal highlight colors, with clean plain-text export.
-- **Config backup & diff** — Capture running configs (Cisco IOS/IOS XE, NX-OS, Aruba AOS-CX, Junos, or Custom) and compare **Before / After** snapshots line by line.
+- **Config backup & diff** — Capture running configs (Cisco IOS/IOS XE, NX-OS, Aruba AOS-CX, Junos, Huawei VRP, H3C / HPE Comware, MikroTik RouterOS, Ruijie RGOS, FortiGate, or Custom) and compare **Before / After** snapshots line by line.
 - **Command snippets** — Built-in vendor templates plus your own reusable command sets, always previewed before sending.
 
 ### Site Topology
@@ -184,6 +185,7 @@ Seruli is designed to keep all operational data locally on your machine:
 ## Limitations
 
 - No Telnet, SFTP, built-in cloud sync, or scheduled automated backups.
+- Huawei, H3C, MikroTik, Ruijie and FortiGate support has not been tested on real hardware; Ruijie topology is experimental.
 - Not tested against every switch vendor or firmware version, and not yet verified on physical Windows hardware.
 - Topology diagrams and LLDP/CDP results reflect what devices advertised at capture time rather than live link status.
 - A computer's Ethernet port cannot test PoE delivery, cable length, or physical wire-map termination.

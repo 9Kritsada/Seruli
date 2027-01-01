@@ -2,7 +2,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 const invoke = channel => (...args) => ipcRenderer.invoke(channel, ...args);
 contextBridge.exposeInMainWorld('seruli', {
   platform:process.platform,
-  chooseDataFolder:invoke('setup:choose-folder'),completeSetup:invoke('setup:complete'),setLanguage:invoke('preferences:language'),openWebsite:invoke('about:website'),
+  chooseDataFolder:invoke('setup:choose-folder'),completeSetup:invoke('setup:complete'),openDataFolder:invoke('data-folder:open'),pickDataFolder:invoke('data-folder:choose'),applyDataFolder:invoke('data-folder:apply'),previewDefaultFolder:invoke('data-folder:default-preview'),setLanguage:invoke('preferences:language'),openWebsite:invoke('about:website'),
   releaseNotesPending:invoke('release:pending'),releaseNotesSeen:invoke('release:seen'),
   knownHosts: invoke('ssh:known-hosts'),
   forgetHost: invoke('ssh:forget-host'), answerSshPrompt: invoke('ssh:prompt-answer'),
@@ -22,7 +22,7 @@ contextBridge.exposeInMainWorld('seruli', {
   writeClipboard:invoke('clipboard:write'),load: invoke('store:load'), save: invoke('store:save'), saveSettings: invoke('settings:save'), ports: invoke('serial:ports'),
   connect: invoke('session:connect'), write: invoke('session:write'), resize: invoke('session:resize'), disconnect: invoke('session:disconnect'),
   chooseKey: invoke('key:choose'), exportSites: invoke('sites:export'), importSites: invoke('sites:import'), saveLog: invoke('log:save'),
-  saveSnippets:invoke('snippets:save'),listArchive:invoke('archive:list'),readArchive:invoke('archive:read'),openArchive:invoke('archive:folder'),exportArchive:invoke('archive:export'),saveBackup:invoke('backup:save'),runTask:invoke('session:task'),cancelTask:invoke('session:cancel-task'),
+  saveSnippets:invoke('snippets:save'),listArchive:invoke('archive:list'),readArchive:invoke('archive:read'),openArchive:invoke('archive:folder'),exportArchive:invoke('archive:export'),deleteArchive:invoke('archive:delete'),saveBackup:invoke('backup:save'),runTask:invoke('session:task'),cancelTask:invoke('session:cancel-task'),
   saveCredential:invoke('credentials:save'),deleteCredential:invoke('credentials:delete'),saveSerialProfile:invoke('serial-profile:save'),deleteSerialProfile:invoke('serial-profile:delete'),reconnect:invoke('session:reconnect'),forgetSession:invoke('session:forget'),sendBreak:invoke('serial:break'),
   onEvent: callback => { const listener = (_, event) => callback(event); ipcRenderer.on('session:event', listener); return () => ipcRenderer.removeListener('session:event', listener); }
 });

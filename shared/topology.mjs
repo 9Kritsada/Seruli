@@ -1,28 +1,55 @@
+import {CLI_REJECTED} from './cli-errors.mjs';
 export const topologyProfiles=[
  {id:'ios',name:'Cisco IOS / IOS XE',paging:'terminal length 0',protocols:{LLDP:'show lldp neighbors detail',CDP:'show cdp neighbors detail'}},
  {id:'nxos',name:'Cisco NX-OS',paging:'terminal length 0',protocols:{LLDP:'show lldp neighbors detail',CDP:'show cdp neighbors detail'}},
  {id:'cbs',name:'Cisco CBS / SG (LLDP summary)',paging:'terminal datadump',protocols:{LLDP:'show lldp neighbors'}},
  {id:'cx',name:'Aruba AOS-CX (LLDP summary)',paging:'no page',protocols:{LLDP:'show lldp neighbor-info'}},
+ {id:'vrp',name:'Huawei VRP (LLDP)',paging:'screen-length 0 temporary',protocols:{LLDP:'display lldp neighbor'}},
+ {id:'comware',name:'H3C / HPE Comware (LLDP)',paging:'screen-length disable',protocols:{LLDP:'display lldp neighbor-information verbose'}},
+ {id:'mikrotik',name:'MikroTik RouterOS (MNDP/LLDP/CDP)',paging:'',protocols:{LLDP:'/ip neighbor print detail without-paging'}},
+ {id:'ruijie',name:'Ruijie RGOS (experimental)',paging:'terminal length 0',protocols:{LLDP:'show lldp neighbors detail'}},
 ];
 export const clean=(v,n=200)=>typeof v==='string'?v.replace(/[\x00-\x1f\x7f]/g,' ').trim().slice(0,n):'';
 export const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const PORT_NAMES=[['twentyfivegigabitethernet','twe'],['twentyfivegige','twe'],['hundredgigabitethernet','hu'],['hundredgige','hu'],['fortygigabitethernet','fo'],['fivegigabitethernet','fi'],['twogigabitethernet','tw'],['tengigabitethernet','te'],['gigabitethernet','gi'],['fastethernet','fa'],['port-channel','po'],['ethernet','eth']];
+const PORT_NAMES=[['twentyfivegigabitethernet','twe'],['twentyfivegige','twe'],['hundredgigabitethernet','hu'],['hundredgige','hu'],['fortygigabitethernet','fo'],['fivegigabitethernet','fi'],['twogigabitethernet','tw'],['ten-gigabitethernet','te'],['tengigabitethernet','te'],['xgigabitethernet','xge'],['gigabitethernet','gi'],['fastethernet','fa'],['port-channel','po'],['bridge-aggregation','bagg'],['eth-trunk','trunk'],['ethernet','eth']];
 export function portKey(v){const s=clean(v).toLowerCase().replace(/\s+/g,''),long=PORT_NAMES.find(([name])=>s.startsWith(name));return long?long[1]+s.slice(long[0].length):s;}
 /** Short interface name as switches write it: Twe1/0/1, Te1/1/1, Po1. */
-export function portLabel(v){const key=portKey(v);return /^(twe|hu|fo|fi|tw|te|gi|fa|po|eth)\d/.test(key)?key[0].toUpperCase()+key.slice(1):clean(v);}
+export function portLabel(v){const key=portKey(v);return /^(twe|hu|fo|fi|tw|te|xge|gi|fa|po|bagg|trunk|eth)\d/.test(key)?key[0].toUpperCase()+key.slice(1):clean(v);}
 export function validPort(v){const s=clean(v,100);if(!s||!/[\da-z]/i.test(s)||!/^[\w ./:()-]+$/.test(s))throw Error('Enter a valid interface / port ID.');return s;}
 const mac=v=>{const s=clean(v).toLowerCase().replace(/[.:-]/g,'');return /^[a-f0-9]{12}$/.test(s)?s.match(/../g).join(':'):null;};
 export const identity=n=>mac(n.chassis)?'mac:'+mac(n.chassis):n.addresses?.length?'ip:'+n.addresses.map(a=>a.toLowerCase()).sort().join(','):n.name?'name:'+n.name.toLowerCase():n.chassis?'chassis:'+n.chassis.toLowerCase():'';
 const field=(text,pattern)=>clean(text.match(pattern)?.[1]||'');
-function ips(text){return [...new Set([...text.matchAll(/(?:IPv[46](?:\s+address)?|IP(?:\s+address)?|Management(?:\s+address)?)[ \t]*:[ \t]*([\da-f:.]+)/gi)].map(m=>m[1]).filter(v=>/^\d{1,3}(\.\d{1,3}){3}$/.test(v)?v.split('.').every(x=>Number(x)<=255):v.includes(':')&&/^[a-f\d:]+$/i.test(v)))].slice(0,8);}
+function ips(text){return [...new Set([...text.matchAll(/(?:IPv[46](?:\s+address)?|IP(?:\s+address)?|Management(?:\s+address(?:\s+value)?)?)[ \t]*:[ \t]*([\da-f:.]+)/gi)].map(m=>m[1]).filter(v=>/^\d{1,3}(\.\d{1,3}){3}$/.test(v)?v.split('.').every(x=>Number(x)<=255):v.includes(':')&&/^[a-f\d:]+$/i.test(v)))].slice(0,8);}
+function validIp(v){return /^\d{1,3}(\.\d{1,3}){3}$/.test(v)?v.split('.').every(x=>Number(x)<=255):v.includes(':')&&/^[a-f\d:]+$/i.test(v);}
 export function parseNeighbors(input,protocol,profile='ios'){
  if(typeof input!=='string'||input.length>512*1024||!['LLDP','CDP'].includes(protocol))throw Error('Use LLDP/CDP output up to 512 KiB.');
- const text=input.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g,'').replace(/\r\n?/g,'\n');if(/(^|\n)\s*(%\s*(Invalid|Error|Incomplete|Ambiguous|Authorization)|error:|syntax error|unknown command|invalid command|permission denied)/i.test(text))throw Error('The CLI rejected this command. Previous topology was kept.');
- const zero=/Total (?:Neighbor Entries|(?:cdp )?entries displayed)[ \t]*:[ \t]*0\b/i.test(text)||/\bno (?:lldp |cdp )?neighbors(?: found| present)?\b/i.test(text);let rows=[],blocks=0;
+ const text=input.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g,'').replace(/\r\n?/g,'\n');if(CLI_REJECTED.test(text))throw Error('The CLI rejected this command. Previous topology was kept.');
+ const zero=/Total (?:Neighbor Entries|(?:cdp )?entries displayed)[ \t]*:[ \t]*0\b/i.test(text)||/\bno (?:lldp |cdp )?neighbors(?: found| present)?\b/i.test(text)||((profile==='vrp'||profile==='comware')&&/\bhas 0 neighbor/i.test(text))||(profile==='mikrotik'&&!/^\s*\d+\s+/m.test(text)&&(/^\s*Flags:/im.test(text)||!text.trim()));let rows=[],blocks=0;
  if(protocol==='LLDP'&&profile==='cbs'){
   if(/Port\s+Device ID\s+Port ID\s+System Name/i.test(text))for(const line of text.split('\n')){const m=line.trim().match(/^(\S+)\s+([a-f\d:.-]{12,})\s+(\S+)\s+(\S+)\s+([A-Za-z,]+)\s+(\d+)\s*$/i);if(m){rows.push({localPort:m[1],chassis:m[2],remotePort:m[3],name:m[4],addresses:[],platform:'',evidence:line.trim()});blocks++;}}
  }else if(protocol==='LLDP'&&profile==='cx'){
   if(/LOCAL-PORT\s+CHASSIS-ID\s+PORT-ID/i.test(text))for(const line of text.split('\n')){const m=line.trim().match(/^(\S+)\s+([a-f\d:.-]{12,})\s+(\S+)\s+(.+?)\s+(\d+)\s+(.+)$/i);if(m){rows.push({localPort:m[1],chassis:m[2],remotePort:m[3],name:clean(m[6]),addresses:[],platform:'',evidence:line.trim()});blocks++;}}
+ }else if(protocol==='LLDP'&&(profile==='vrp'||profile==='comware')){
+  const portHeader=profile==='vrp'?/^(\S+)\s+has\s+(\d+)\s+neighbor\(s\)\s*:/i:/^LLDP neighbor-information of port\s+\d+\[([^\]]+)\]\s*:/i;
+  const itemStart=/^(?:LLDP\s+)?Neighbor\s+index\s*:/i;
+  let currentPort='',buffer=[];
+  const flush=()=>{if(!buffer.length||!currentPort){buffer=[];return;}const block=buffer.map(line=>line.trim()).join('\n');buffer=[];blocks++;
+   const n={localPort:currentPort,chassis:field(block,/^Chassis\s+ID[ \t]*:[ \t]*(.+)$/im),remotePort:field(block,/^Port\s+ID[ \t]*:[ \t]*(.+)$/im),name:field(block,/^System\s+name[ \t]*:[ \t]*(.+)$/im),platform:field(block,/^System\s+description[ \t]*:[ \t]*(.+)$/im)};
+   if(n.localPort&&n.remotePort&&(n.name||n.chassis))rows.push({...n,addresses:ips(block),evidence:block.slice(0,2500)});
+  };
+  for(const line of text.split('\n')){const trimmed=line.trim(),head=trimmed.match(portHeader);if(head){flush();currentPort=clean(head[1],100);continue;}if(!currentPort)continue;if(itemStart.test(trimmed)){flush();buffer.push(line);}else if(buffer.length||/^Chassis\s+(?:type|ID)\s*:/i.test(trimmed))buffer.push(line);}flush();
+ }else if(protocol==='LLDP'&&profile==='mikrotik'){
+  let buffer=[];
+  const flush=()=>{if(!buffer.length)return;const block=buffer.join('\n');buffer=[];
+   const kv={};for(const m of block.matchAll(/([a-z0-9-]+)=("([^"]*)"|(\S+))/gi))kv[m[1].toLowerCase()]=clean(m[3]??m[4]??'');
+   const localPort=clean((kv.interface||'').split(',')[0]),remotePort=clean(kv['interface-name']||kv['port-id']||''),chassis=clean(kv['mac-address']||''),name=clean(kv.identity||'');
+   const addresses=[...new Set([kv.address4,kv.address,kv.address6].filter(v=>v&&validIp(v)))].slice(0,8);
+   const platform=clean([kv.platform,kv.board].filter(Boolean).join(' '));
+   // Phones and cameras often announce no port name; leave them out instead of rejecting the whole table.
+   if(!remotePort)return;blocks++;
+   if(localPort&&(name||chassis))rows.push({localPort,chassis,remotePort,name,addresses,platform,evidence:block.slice(0,2500)});
+  };
+  for(const line of text.split('\n')){if(/^\s*\d+\s+(?:[A-Z]+\s+)?[a-z0-9-]+=/.test(line)){flush();buffer.push(line);}else if(buffer.length&&line.trim())buffer.push(line);}flush();
  }else{
   const localStart=/^(?:Local (?:Intf|Interface|Port)(?: id)?|Interface)\s*:/i,chassisStart=/^Chassis (?:id|ID)\s*:/i;const localAt=text.search(/^(?:Local (?:Intf|Interface|Port)(?: id)?|Interface)\s*:/im),chassisAt=text.search(/^Chassis (?:id|ID)\s*:/im);const starts=protocol==='CDP'?/^Device[- ]ID\s*:/i:chassisAt>=0&&(localAt<0||chassisAt<localAt)?chassisStart:localStart;
   let buffer=[];const flush=()=>{if(!buffer.length)return;const block=buffer.join('\n');buffer=[];blocks++;let n;
@@ -70,7 +97,7 @@ export function applyCapture(doc,site,capture){const h=hostEndpoint(site,capture
 const ipv4=a=>/^\d{1,3}(\.\d{1,3}){3}$/.test(a)&&a!=='0.0.0.0'&&!a.startsWith('127.')&&!a.startsWith('169.254.');
 const macName=v=>/^([0-9a-f]{12}|([0-9a-f]{4}\.){2}[0-9a-f]{4}|([0-9a-f]{2}[:-]){5}[0-9a-f]{2})$/i.test(v||'');
 const platformName=v=>clean(v,80).replace(/\s*\(PID:.*$/i,'').replace(/^cisco\s+/i,'');
-function platformType(model){const v=String(model||'').toUpperCase();return /AIR-|AXI|AXE|C91\d\d|CW91/.test(v)?'ap':/\b(ISR|ASR)\d/.test(v)?'router':/\b(ASA|FPR)\d?/.test(v)?'firewall':/C[1-9]\d{3}|WS-C|\bN[1-9]K|\bCBS\d|\bSG\d/.test(v)?'switch':'';}
+function platformType(model){const v=String(model||'').toUpperCase();return /AIR-|AXI|AXE|C91\d\d|CW91|RG-AP|\bUAP|\bU[67]-/.test(v)?'ap':/\b(ISR|ASR|CCR)\d|\bRB\d/.test(v)?'router':/\b(ASA|FPR|FGT)\d?|FORTIGATE/.test(v)?'firewall':/C[1-9]\d{3}|WS-C|\bN[1-9]K|\bCBS\d|\bSG\d|\bCRS\d|RG-S\d|HUAWEI|COMWARE|H3C/.test(v)?'switch':'';}
 /** LLDP and CDP describe one neighbor differently (MAC versus IP), so join their records before drawing. */
 function neighborGroups(captures){
   const records=captures.flatMap(c=>c.neighbors.filter(identity).map(n=>({c,n}))),parent=records.map((_,i)=>i),macs=records.map(({n})=>new Set(mac(n.chassis)?[mac(n.chassis)]:[]));

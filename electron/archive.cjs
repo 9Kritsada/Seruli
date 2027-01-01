@@ -65,5 +65,13 @@ class Archive {
     const handle=await fs.open(file,'r');let text;try{const buffer=Buffer.alloc(Math.min(stat.size,limit));const {bytesRead}=await handle.read(buffer,0,buffer.length,0);const decoder=new StringDecoder('utf8');text=decoder.write(buffer.subarray(0,bytesRead));if(stat.size<=limit&&entry.status!=='active')text+=decoder.end();}finally{await handle.close();}
     return {...this.metadata(entry),content:this.text.readableTerminalText(text),previewTruncated:stat.size>limit,totalBytes:stat.size};
   }
+  async remove(id){
+    const entry=this.find(id);
+    if(entry.kind==='log'&&entry.status==='active')throw new Error('Disconnect this session before deleting its active log.');
+    try{await fs.unlink(this.absolute(entry.file));}catch(error){if(error.code!=='ENOENT')throw error;}
+    this.entries=this.entries.filter(e=>e.id!==id);
+    await this.persist();
+    return true;
+  }
 }
 module.exports={Archive,MAX_CONFIG,validateContent,safeName};
